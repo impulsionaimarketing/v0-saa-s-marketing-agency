@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { getClients, type Client } from '@/lib/data/clients'
 import { getClientReports, createClientReport, type ClientReport } from '@/lib/data/client-reports'
 import { sendReportsToWhatsApp, type SendResult } from '@/lib/reports/send'
+import { mergeGroups } from '@/lib/reports/visibility'
 import { cn } from '@/lib/utils'
 
 const STATUS_LABEL = { rascunho: 'Rascunho', enviado: 'Enviado', visualizado: 'Visualizado' } as const
@@ -74,6 +75,7 @@ export default function RelatoriosPage() {
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [sendResults, setSendResults] = useState<SendResult[] | null>(null)
+  const [sendHidden, setSendHidden] = useState<Set<string>>(new Set())
 
   const load = async () => {
     const [r, c] = await Promise.all([getClientReports(), getClients({ status: 'Ativo' })])
@@ -108,9 +110,21 @@ export default function RelatoriosPage() {
     })
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(selectable.map((r) => r.id)))
 
+  const sendGroups = mergeGroups(selectedReports.map((r) => r.snapshot))
+  const sendKeys = sendGroups.flatMap((g) => g.items.map((i) => i.key))
+  const toggleSendKey = (key: string) =>
+    setSendHidden((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
   const openSend = () => {
     setSendError(null)
     setSendResults(null)
+    // Começa com o que já estava escondido no primeiro relatório marcado
+    setSendHidden(new Set(selectedReports[0]?.snapshot.hidden || []))
     setSendOpen(true)
   }
   const closeSend = (value: boolean) => {
@@ -126,7 +140,7 @@ export default function RelatoriosPage() {
     setSendError(null)
     setSending(true)
     try {
-      setSendResults(await sendReportsToWhatsApp(Array.from(selected), message))
+      setSendResults(await sendReportsToWhatsApp(Array.from(selected), message, Array.from(sendHidden)))
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'Erro ao enviar')
     } finally {
@@ -266,7 +280,7 @@ export default function RelatoriosPage() {
           )}
 
           <Dialog open={sendOpen} onOpenChange={closeSend}>
-            <DialogContent className="w-[95vw] sm:max-w-lg bg-card border-border">
+            <DialogContent className="max-h-[90vh] w-[95vw] overflow-y-auto sm:max-w-lg bg-card border-border">
               <DialogHeader>
                 <DialogTitle>{sendResults ? 'Resultado do envio' : 'Enviar relatórios ao cliente'}</DialogTitle>
                 <DialogDescription>
@@ -298,6 +312,33 @@ export default function RelatoriosPage() {
                       </li>
                     ))}
                   </ul>
+                  <div className="grid gap-2">
+                    <div className="flex items-center justify-between">
+                      <Label>O que enviar no relatório</Label>
+                      <div className="flex gap-1">
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setSendHidden(new Set())}>Marcar tudo</Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setSendHidden(new Set(sendKeys))}>Desmarcar</Button>
+                      </div>
+                    </div>
+                    <div className="max-h-56 space-y-3 overflow-y-auto rounded-md border border-border bg-secondary/50 p-3">
+                      {sendGroups.map((g) => (
+                        <div key={g.title}>
+                          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.title}</p>
+                          <div className="grid gap-1.5 sm:grid-cols-2">
+                            {g.items.map((i) => (
+                              <label key={i.key} className="flex cursor-pointer items-center gap-2 text-sm">
+                                <Checkbox checked={!sendHidden.has(i.key)} onCheckedChange={() => toggleSendKey(i.key)} />
+                                {i.label}
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Vale para {selected.size === 1 ? 'o relatório marcado' : `os ${selected.size} relatórios marcados`}. Métrica que o cliente não tem não aparece.
+                    </p>
+                  </div>
                   <div className="grid gap-2">
                     <Label htmlFor="msg">Mensagem</Label>
                     <Textarea

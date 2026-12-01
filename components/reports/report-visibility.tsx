@@ -6,32 +6,10 @@ import { ChevronDown, Loader2 } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { setReportHidden, type ClientReport } from '@/lib/data/client-reports'
-import { metricsFor } from '@/components/reports/report-view'
+import { buildGroups } from '@/lib/reports/visibility'
 
 // Painel "O que o cliente vai ver": cada métrica e seção do relatório tem um checkbox.
 // O que fica desmarcado some do relatório (preview abaixo, link e PDF do cliente).
-
-type Item = { key: string; label: string }
-type Group = { title: string; items: Item[] }
-
-function buildGroups(report: ClientReport): Group[] {
-  const s = report.snapshot
-  const { main, extra } = metricsFor(s)
-  const groups: Group[] = [
-    { title: 'Resumo do período', items: main.map((m) => ({ key: `m:${m.key}`, label: m.label })) },
-    { title: 'Detalhes', items: extra.map((m) => ({ key: `m:${m.key}`, label: m.label })) },
-  ]
-  if ((s.events || []).length)
-    groups.push({
-      title: 'Outros eventos',
-      items: (s.events || []).map((e) => ({ key: `e:${e.key}`, label: e.label })),
-    })
-  const sections: Item[] = []
-  if ((s.instagram || []).length) sections.push({ key: 's:instagram', label: 'Seguidores do Instagram' })
-  if (s.platforms.length > 1) sections.push({ key: 's:platforms', label: 'Separado por plataforma (Meta / Google)' })
-  if (sections.length) groups.push({ title: 'Seções', items: sections })
-  return groups
-}
 
 export function ReportVisibility({ report }: { report: ClientReport }) {
   const router = useRouter()
@@ -41,7 +19,7 @@ export function ReportVisibility({ report }: { report: ClientReport }) {
   const [isPending, startTransition] = useTransition()
 
   const locked = report.status !== 'rascunho'
-  const groups = buildGroups(report)
+  const groups = buildGroups(report.snapshot)
   const allKeys = groups.flatMap((g) => g.items.map((i) => i.key))
 
   const save = (next: Set<string>) => {

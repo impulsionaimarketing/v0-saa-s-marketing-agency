@@ -16,7 +16,11 @@ export interface SendResult {
   error?: string
 }
 
-export async function sendReportsToWhatsApp(reportIds: string[], template: string): Promise<SendResult[]> {
+export async function sendReportsToWhatsApp(
+  reportIds: string[],
+  template: string,
+  hidden?: string[],
+): Promise<SendResult[]> {
   if (!Array.isArray(reportIds) || reportIds.length === 0) throw new Error("Escolha ao menos um relatório.")
   if (reportIds.length > 30) throw new Error("Envie no máximo 30 por vez.")
   if (!template.includes("{link}")) throw new Error("A mensagem precisa ter {link}, senão o cliente não recebe o relatório.")
@@ -30,6 +34,11 @@ export async function sendReportsToWhatsApp(reportIds: string[], template: strin
     .select("id, status, token, period_start, period_end, snapshot, clients:client_id (name, whatsapp_group_id)")
     .in("id", reportIds)
   if (error) throw new Error("Erro ao ler os relatórios: " + error.message)
+
+  // Métricas que o usuário desmarcou na janela de envio (vale para todos os relatórios desta remessa)
+  const clean = hidden
+    ? Array.from(new Set(hidden.filter((k) => /^[a-z]:[A-Za-z0-9_.@-]{1,60}$/.test(k)))).slice(0, 120)
+    : null
 
   const origin = process.env.NEXT_PUBLIC_SITE_URL || "https://dashboard.impulsionaimarketing.com.br"
   const results = new Map<string, SendResult>()
@@ -51,6 +60,13 @@ export async function sendReportsToWhatsApp(reportIds: string[], template: strin
       .replaceAll("{periodo}", `${fmtBR(r.period_start)} a ${fmtBR(r.period_end)}`)
       .replaceAll("{link}", `${origin}/relatorio/${r.token}`)
     items.push({ report_id: r.id, group_id: group, text })
+    if (clean) {
+      await supabase
+        .from("client_reports")
+        .update({ snapshot: { ...r.snapshot, hidden: clean } })
+        .eq("id", r.id)
+        .eq("status", "rascunho")
+    }
   }
 
   if (items.length) {

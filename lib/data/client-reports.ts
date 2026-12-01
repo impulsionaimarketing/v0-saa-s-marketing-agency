@@ -30,6 +30,7 @@ export interface PlatformSummary {
 export interface ReportEvent {
   key: string
   label: string
+  group?: string           // conversao | engajamento | video
   current: number
   previous: number
   cost: number | null      // investimento do período ÷ eventos (custo por evento)
@@ -92,18 +93,28 @@ function finishTotals(t: ReportTotals): ReportTotals {
   }
 }
 
+const ROW_BASE =
+  "platform, spend, impressions, clicks, link_clicks, reach, results, result_type, conversion_value, raw"
+const ROW_EXTRA = ", outbound_clicks, thruplays, video_p25, video_p50, video_p75, video_p100"
+
 async function fetchRows(clientId: string, start: string, end: string) {
   const supabase = await createClient()
   const pageSize = 1000
   const all: any[] = []
+  let columns = ROW_BASE + ROW_EXTRA
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabase
       .from("ads_insights_daily")
-      .select("platform, spend, impressions, clicks, link_clicks, reach, results, result_type, conversion_value, raw")
+      .select(columns)
       .eq("client_id", clientId)
       .gte("report_date", start)
       .lte("report_date", end)
       .range(from, from + pageSize - 1)
+    if (error && columns !== ROW_BASE && /column/i.test(error.message || "")) {
+      columns = ROW_BASE // SQL das métricas novas ainda não rodou
+      from -= pageSize
+      continue
+    }
     if (error) throw new Error("Erro ao buscar dados de anúncios")
     all.push(...(data || []))
     if (!data || data.length < pageSize) break
@@ -133,9 +144,11 @@ function summarize(rows: any[]) {
 
 const RESULT_LABEL: Record<string, string> = { Mensagem: "conversas", Venda: "compras", Lead: "leads", Alcance: "alcance" }
 
-// Eventos de conversão do catálogo compartilhado (lib/ads/events.ts): o relatório mostra só esses;
-// engajamento e vídeo ficam na aba Tráfego.
-const EVENTS = METRICS.filter((m) => m.group === 'conversao')
+// Todas as métricas do catálogo compartilhado (lib/ads/events.ts) ficam disponíveis no relatório.
+// Conversões aparecem por padrão; engajamento e vídeo entram escondidos e o usuário marca o que quer mostrar.
+const EVENTS = METRICS
+// Custo por evento só faz sentido para estes (não para "vídeo assistido 25%", por exemplo)
+const COST_KEYS = new Set(["leads", "messages", "purchases", "add_to_cart", "checkout", "video_views", "thruplays"])
 // O evento que já é o "resultado" principal do cliente não se repete na lista
 const MAIN_EVENT: Record<string, string> = { Mensagem: "messages", Venda: "purchases", Lead: "leads" }
 
@@ -177,6 +190,17 @@ export async function buildReportSnapshot(clientId: string, start: string, end: 
       previous: prev.byPlatform[p] || finishTotals(emptyTotals()),
     }))
 
+  const events: ReportEvent[] = EVENTS.filter(
+    (e) => e.key !== mainEvent && ((curEvents[e.key] || 0) > 0 || (prevEvents[e.key] || 0) > 0),
+  ).map((e) => ({
+    key: e.key,
+    label: e.label,
+    group: e.group,
+    current: curEvents[e.key] || 0,
+    previous: prevEvents[e.key] || 0,
+    cost: COST_KEYS.has(e.key) && (curEvents[e.key] || 0) > 0 ? cur.total.spend / curEvents[e.key] : null,
+  }))
+
   return {
     client_name: client.name,
     campaign_type: client.campaign_type ?? null,
@@ -185,13 +209,8 @@ export async function buildReportSnapshot(clientId: string, start: string, end: 
     previous_period: { start: fmt(prevStart), end: fmt(prevEnd) },
     total: { current: cur.total, previous: prev.total },
     platforms,
-    events: EVENTS.filter((e) => e.key !== mainEvent && ((curEvents[e.key] || 0) > 0 || (prevEvents[e.key] || 0) > 0)).map((e) => ({
-      key: e.key,
-      label: e.label,
-      current: curEvents[e.key] || 0,
-      previous: prevEvents[e.key] || 0,
-      cost: (curEvents[e.key] || 0) > 0 ? cur.total.spend / curEvents[e.key] : null,
-    })),
+    events,
+    hidden: events.filter((e) => e.group !== "conversao").map((e) => `e:${e.key}`),
     generated_at: new Date().toISOString(),
   }
 }
