@@ -68,7 +68,10 @@ export async function generateWeeklyReports(instagram: InstagramInput[] = []): P
           previous: a.followers - (Number(a.gained) || 0),
           previous_date: dayBefore,
         }))
-      if (followers.length) snap.instagram = followers
+      if (followers.length) {
+        snap.instagram = followers
+        delete snap.instagram_note
+      }
       const hasAds = snap.total.current.spend > 0 || snap.total.current.impressions > 0
       if (!hasAds && !(snap.instagram && snap.instagram.length)) {
         result.skipped.push({ client_name: c.name, reason: "sem anúncios nem seguidores na semana" })

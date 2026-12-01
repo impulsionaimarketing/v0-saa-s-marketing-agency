@@ -63,6 +63,13 @@ export function ReportVisibility({ report }: { report: ClientReport }) {
 
       {open && (
         <div className="space-y-4 border-t border-border p-3">
+          {report.snapshot.instagram_note && !(report.snapshot.instagram || []).length && (
+            <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+              <p className="font-medium">Os seguidores do Instagram não entraram neste relatório.</p>
+              <p className="mt-1 text-muted-foreground">{report.snapshot.instagram_note}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Esse aviso é só para a equipe: o cliente não vê.</p>
+            </div>
+          )}
           {locked ? (
             <p className="text-xs text-muted-foreground">
               Este relatório já foi enviado: o que o cliente vê não pode mais ser alterado.

@@ -47,6 +47,7 @@ export interface ReportSnapshot {
   platforms: PlatformSummary[]
   hidden?: string[]                    // itens que o cliente NÃO vê (m:métrica, e:evento, s:seção)
   events?: ReportEvent[]               // outros eventos da semana (leads, compras, conversas, carrinho...)
+  instagram_note?: string              // por que os seguidores não entraram (só para a equipe; o cliente não vê)
   instagram?: FollowersSummary[]      // seguidores (só contas com leitura no período)
   generated_at: string
 }
@@ -183,7 +184,8 @@ export async function buildReportSnapshot(
     fetchRows(clientId, fmt(prevStart), fmt(prevEnd)),
   ])
   // Seguidores do Instagram (consulta ao n8n; se falhar, o relatório sai sem a seção)
-  const instagram = opts?.skipInstagram ? [] : await fetchInstagramFollowers(clientId, start, end)
+  const igResult = opts?.skipInstagram ? { followers: [] as FollowersSummary[], note: undefined } : await fetchInstagramFollowers(clientId, start, end)
+  const instagram = igResult.followers
   const curEvents = sumEvents(currentRows)
   const prevEvents = sumEvents(previousRows)
   const mainEvent = MAIN_EVENT[client.campaign_type as string]
@@ -217,7 +219,7 @@ export async function buildReportSnapshot(
     previous_period: { start: fmt(prevStart), end: fmt(prevEnd) },
     total: { current: cur.total, previous: prev.total },
     platforms,
-    ...(instagram.length ? { instagram } : {}),
+    ...(instagram.length ? { instagram } : igResult.note ? { instagram_note: igResult.note } : {}),
     events,
     hidden: events.filter((e) => e.group !== "conversao").map((e) => `e:${e.key}`),
     generated_at: new Date().toISOString(),
