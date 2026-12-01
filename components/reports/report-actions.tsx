@@ -4,6 +4,15 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, FileDown, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { markReportSent, deleteClientReport, type ClientReport } from '@/lib/data/client-reports'
 
 const STATUS_LABEL = { rascunho: 'Rascunho', enviado: 'Enviado', visualizado: 'Visualizado pelo cliente' } as const
@@ -12,6 +21,8 @@ export function ReportActions({ report }: { report: ClientReport }) {
   const router = useRouter()
   const [copied, setCopied] = useState(false)
   const [isPending, startTransition] = useTransition()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const link = () => `${window.location.origin}/relatorio/${report.token}`
 
@@ -34,10 +45,15 @@ export function ReportActions({ report }: { report: ClientReport }) {
     })
 
   const remove = () => {
-    if (!confirm(`Excluir "${report.title}"? O link deixa de funcionar e a ação não pode ser desfeita.`)) return
+    setError(null)
     startTransition(async () => {
-      await deleteClientReport(report.id)
-      router.push('/relatorios')
+      try {
+        await deleteClientReport(report.id)
+        router.push('/relatorios')
+        router.refresh()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Não consegui excluir o relatório')
+      }
     })
   }
 
@@ -61,11 +77,36 @@ export function ReportActions({ report }: { report: ClientReport }) {
         )}
         <Button
           variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive"
-          aria-label="Excluir relatório" onClick={remove} disabled={isPending}
+          aria-label="Excluir relatório" onClick={() => setConfirmOpen(true)} disabled={isPending}
         >
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
+      {error && <p className="w-full text-sm text-destructive">{error}</p>}
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent className="bg-card border-border">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir este relatório?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {report.title}. O link deixa de funcionar e a ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={isPending}
+              onClick={() => {
+                setConfirmOpen(false)
+                remove()
+              }}
+            >
+              Excluir
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
