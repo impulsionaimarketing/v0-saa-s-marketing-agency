@@ -29,10 +29,12 @@ import {
   Target,
   AlertTriangle,
   SlidersHorizontal,
+  Instagram as InstagramIcon,
 } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { METRICS, GROUP_LABEL } from '@/lib/ads/events'
+import { getInstagramOverview, type InstagramOverview } from '@/lib/data/instagram-overview'
 import { Calendar } from '@/components/ui/calendar'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -100,6 +102,19 @@ export default function TrafegoPage() {
     setDateRange({ start: format(start, 'yyyy-MM-dd'), end: format(end, 'yyyy-MM-dd') })
   }
   const [syncInfo, setSyncInfo] = useState<AdsSyncInfo>({ lastOkAt: null, lastRunAt: null, errors: [] })
+
+  // Seguidores do Instagram (consulta ao n8n; a janela da variação segue o período escolhido, no máximo 30 dias)
+  const [igData, setIgData] = useState<InstagramOverview | null>(null)
+  const [igLoading, setIgLoading] = useState(true)
+  useEffect(() => {
+    let cancelled = false
+    setIgLoading(true)
+    getInstagramOverview(dateRange.start, dateRange.end)
+      .then((r) => { if (!cancelled) setIgData(r) })
+      .catch(() => { if (!cancelled) setIgData(null) })
+      .finally(() => { if (!cancelled) setIgLoading(false) })
+    return () => { cancelled = true }
+  }, [dateRange.start, dateRange.end])
 
   const handleUpdateData = async () => {
     setIsUpdating(true)
@@ -557,6 +572,71 @@ export default function TrafegoPage() {
               </div>
               )}
             </div>
+
+            {/* Instagram: seguidores e variação (some quando o filtro é só Google) */}
+            {platform !== 'google' && (igLoading || (igData && (igData.cards.length > 0 || igData.error))) && (
+              <Card className="bg-card border-border">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <InstagramIcon className="h-4 w-4" /> Instagram · seguidores
+                    {igData && igData.windowDays > 0 && (
+                      <span className="text-xs font-normal text-muted-foreground">
+                        variação em {igData.windowDays} {igData.windowDays === 1 ? 'dia' : 'dias'}
+                        {igData.clamped && ' (o Instagram só informa os últimos 30 dias)'}
+                      </span>
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {igLoading ? (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                      <Skeleton className="h-16 w-full" />
+                      <Skeleton className="h-16 w-full" />
+                      <Skeleton className="h-16 w-full" />
+                      <Skeleton className="h-16 w-full" />
+                    </div>
+                  ) : (
+                    <>
+                      {igData?.error && (
+                        <p className="mb-3 flex items-start gap-2 text-sm text-muted-foreground">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                          {igData.error}
+                        </p>
+                      )}
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                        {(igData?.cards || [])
+                          .filter((c) => !selectedClient || c.client_id === selectedClient.client_id)
+                          .map((c) => (
+                            <div key={c.account_id} className="rounded-lg border border-border bg-muted/20 p-3">
+                              <p className="truncate text-xs text-muted-foreground">{c.client_name}</p>
+                              <p className="truncate text-sm font-medium">@{c.username}</p>
+                              {c.followers != null ? (
+                                <div className="mt-1 flex items-baseline gap-2">
+                                  <span className="text-xl font-bold">{formatNumber(c.followers)}</span>
+                                  {c.gained != null && (
+                                    <span
+                                      className={cn(
+                                        'text-xs font-medium',
+                                        c.gained > 0 ? 'text-success' : c.gained < 0 ? 'text-destructive' : 'text-muted-foreground',
+                                      )}
+                                    >
+                                      {c.gained > 0 ? '+' : ''}{formatNumber(c.gained)}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  Sem dados: a conta pode não estar ligada ao seu Business Manager.
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             {/* Stats cards */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
