@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server"
 import type { FollowersSummary } from "@/lib/reports/followers"
 import { METRICS, addEvents } from "@/lib/ads/events"
+import { fetchInstagramFollowers } from "@/lib/reports/instagram-live"
 
 // Relatório de tráfego por cliente: resumo do período + comparativo com o período anterior.
 // Os números são congelados (snapshot) na geração, para o relatório enviado não mudar depois.
@@ -158,7 +159,12 @@ function sumEvents(rows: any[]): Record<string, number> {
   return out
 }
 
-export async function buildReportSnapshot(clientId: string, start: string, end: string): Promise<ReportSnapshot> {
+export async function buildReportSnapshot(
+  clientId: string,
+  start: string,
+  end: string,
+  opts?: { skipInstagram?: boolean },
+): Promise<ReportSnapshot> {
   const supabase = await createClient()
   const { data: client, error } = await supabase
     .from("clients")
@@ -176,6 +182,8 @@ export async function buildReportSnapshot(clientId: string, start: string, end: 
     fetchRows(clientId, start, end),
     fetchRows(clientId, fmt(prevStart), fmt(prevEnd)),
   ])
+  // Seguidores do Instagram (consulta ao n8n; se falhar, o relatório sai sem a seção)
+  const instagram = opts?.skipInstagram ? [] : await fetchInstagramFollowers(clientId, start, end)
   const curEvents = sumEvents(currentRows)
   const prevEvents = sumEvents(previousRows)
   const mainEvent = MAIN_EVENT[client.campaign_type as string]
@@ -209,6 +217,7 @@ export async function buildReportSnapshot(clientId: string, start: string, end: 
     previous_period: { start: fmt(prevStart), end: fmt(prevEnd) },
     total: { current: cur.total, previous: prev.total },
     platforms,
+    ...(instagram.length ? { instagram } : {}),
     events,
     hidden: events.filter((e) => e.group !== "conversao").map((e) => `e:${e.key}`),
     generated_at: new Date().toISOString(),

@@ -55,7 +55,10 @@ export async function generateWeeklyReports(instagram: InstagramInput[] = []): P
       continue
     }
     try {
-      const snap = await buildReportSnapshot(c.id, period.start, period.end)
+      // Se o n8n já mandou os seguidores deste cliente, não consulta de novo
+      const snap = await buildReportSnapshot(c.id, period.start, period.end, {
+        skipInstagram: instagram.some((a) => a.client_id === c.id),
+      })
       const dayBefore = new Date(new Date(period.start + "T00:00:00Z").getTime() - DAY).toISOString().slice(0, 10)
       const followers: FollowersSummary[] = instagram
         .filter((a) => a.client_id === c.id && Number.isFinite(a.followers))

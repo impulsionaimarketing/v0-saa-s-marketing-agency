@@ -1,0 +1,299 @@
+{
+  "name": "Instagram - consultar seguidores",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "instagram/seguidores",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "81f2e90b-c74a-48ca-bb06-9bde4b7379c9",
+      "name": "Webhook seguidores",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b5849b64-788b-4972-a407-d32c33200aac"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b5f08c13-606d-4ef3-aac1-fa663f5e251f",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            },
+            {
+              "id": "6bbf8189-a9fd-4aaf-950f-d4eaa3860b17",
+              "name": "metaApiVersion",
+              "value": "v21.0",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "80b66806-a597-4431-96f3-6b71de3794e7",
+      "name": "Config consulta",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Só aceita pedido com o segredo certo; cria um item por conta de Instagram\nconst cfg = $('Config consulta').first().json;\nconst req = $('Webhook seguidores').first().json;\nif (!cfg.cronSecret || (req.headers || {})['x-cron-secret'] !== cfg.cronSecret) return [{ json: { unauthorized: true } }];\nconst b = req.body || {};\nconst accounts = (b.accounts || []).slice(0, 10)\n  .map((a) => ({ account_id: String((a && a.account_id) || '').replace(/\\D/g, ''), username: (a && a.username) || null, since: b.since, until: b.until }))\n  .filter((a) => a.account_id);\nreturn accounts.length ? accounts.map((a) => ({ json: a })) : [{ json: { empty: true } }];"
+      },
+      "id": "8adb2a5a-3153-4576-913c-31a6591463d4",
+      "name": "Validar e separar contas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ab86a707-7a8b-4528-9c41-16d10676d32d",
+              "leftValue": "={{ $json.unauthorized === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f79aa12b-9c37-4d33-aa5e-c49ab4875596",
+      "name": "Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'não autorizado' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "cf251fdf-95fb-4903-a329-1af7bfbaf8ff",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config consulta').first().json.metaApiVersion }}/{{ $json.account_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "username,followers_count"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2abe3da5-62d3-4491-aa00-e6c9e99f1981",
+      "name": "Instagram seguidores atuais",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config consulta').first().json.metaApiVersion }}/{{ $('Validar e separar contas').item.json.account_id }}/insights",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "metric",
+              "value": "follower_count"
+            },
+            {
+              "name": "period",
+              "value": "day"
+            },
+            {
+              "name": "since",
+              "value": "={{ $('Validar e separar contas').item.json.since }}"
+            },
+            {
+              "name": "until",
+              "value": "={{ $('Validar e separar contas').item.json.until }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6bf4e3b3-f26b-40ff-a33c-4af026d74e94",
+      "name": "Instagram ganho do período",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Uma linha por conta: seguidores atuais + saldo do período. Conta sem o ganho do período não entra\n// (a variação ficaria 0 e enganaria).\nconst ctxAll = $('Validar e separar contas').all();\nconst nowAll = $('Instagram seguidores atuais').all();\nconst instagram = [];\n$input.all().forEach((it, i) => {\n  const ctx = (ctxAll[i] && ctxAll[i].json) || {};\n  if (ctx.empty) return;\n  const now = (nowAll[i] && nowAll[i].json) || {};\n  const ins = it.json || {};\n  const values = (((ins.data || [])[0] || {}).values) || [];\n  if (now.error || now.followers_count === undefined || ins.error || !values.length) return;\n  instagram.push({\n    account_id: ctx.account_id,\n    username: now.username || ctx.username || ctx.account_id,\n    followers: Number(now.followers_count),\n    gained: values.reduce((s, v) => s + (Number(v.value) || 0), 0),\n  });\n});\nreturn [{ json: { instagram } }];"
+      },
+      "id": "0e9b3826-6306-4cea-90d5-56d19a5faebf",
+      "name": "Juntar e responder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "b2728571-9737-48f1-8116-345315eb45fe",
+      "name": "Responder seguidores",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook seguidores": {
+      "main": [
+        [
+          {
+            "node": "Config consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config consulta": {
+      "main": [
+        [
+          {
+            "node": "Validar e separar contas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar e separar contas": {
+      "main": [
+        [
+          {
+            "node": "Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Responder 401",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Instagram seguidores atuais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram seguidores atuais": {
+      "main": [
+        [
+          {
+            "node": "Instagram ganho do período",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram ganho do período": {
+      "main": [
+        [
+          {
+            "node": "Juntar e responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar e responder": {
+      "main": [
+        [
+          {
+            "node": "Responder seguidores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
