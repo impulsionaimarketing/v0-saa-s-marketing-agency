@@ -327,6 +327,16 @@ export async function markReportSent(id: string): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
+// Apaga vários relatórios de uma vez (até 100). Devolve quantos foram apagados.
+export async function deleteClientReports(ids: string[]): Promise<number> {
+  const clean = Array.from(new Set((ids || []).filter((id) => /^[0-9a-fA-F-]{36}$/.test(id)))).slice(0, 100)
+  if (!clean.length) throw new Error("Nenhum relatório escolhido")
+  const supabase = await createClient()
+  const { data, error } = await supabase.from("client_reports").delete().in("id", clean).select("id")
+  if (error) throw new Error(error.message)
+  return (data || []).length
+}
+
 export async function deleteClientReport(id: string): Promise<void> {
   const supabase = await createClient()
   const { error } = await supabase.from("client_reports").delete().eq("id", id)

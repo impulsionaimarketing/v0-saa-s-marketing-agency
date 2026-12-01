@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { FileText, Plus, Loader2, ChevronRight, Send, Check, X } from 'lucide-react'
+import { FileText, Plus, Loader2, ChevronRight, Send, Check, X, Trash2 } from 'lucide-react'
 import { ProtectedRoute } from '@/components/auth/protected-route'
 import { ModuleAccessWrapper } from '@/components/auth/module-access-wrapper'
 import { AppShell } from '@/components/layout/app-shell'
@@ -16,7 +16,16 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { getClients, type Client } from '@/lib/data/clients'
-import { getClientReports, createClientReport, type ClientReport } from '@/lib/data/client-reports'
+import { getClientReports, createClientReport, deleteClientReports, type ClientReport } from '@/lib/data/client-reports'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { sendReportsToWhatsApp, type SendResult } from '@/lib/reports/send'
 import { mergeGroups } from '@/lib/reports/visibility'
 import { cn } from '@/lib/utils'
@@ -70,6 +79,9 @@ export default function RelatoriosPage() {
 
   // Seleção para envio ao cliente
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [delOpen, setDelOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [delError, setDelError] = useState<string | null>(null)
   const [sendOpen, setSendOpen] = useState(false)
   const [message, setMessage] = useState(DEFAULT_MESSAGE)
   const [sending, setSending] = useState(false)
@@ -95,11 +107,12 @@ export default function RelatoriosPage() {
     [reports, clientFilter, statusFilter],
   )
 
-  // Só rascunho com grupo de WhatsApp pode ir na seleção
+  // Qualquer relatório pode ser marcado (para apagar); só rascunho com grupo de WhatsApp pode ser enviado
   const canSend = (r: ClientReport) => r.status === 'rascunho' && !!r.whatsapp_group_name
-  const selectable = filtered.filter(canSend)
   const selectedReports = reports.filter((r) => selected.has(r.id))
-  const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.id))
+  const sendable = selectedReports.filter(canSend)
+  const alreadySent = selectedReports.filter((r) => r.status !== 'rascunho').length
+  const allSelected = filtered.length > 0 && filtered.every((r) => selected.has(r.id))
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -108,9 +121,24 @@ export default function RelatoriosPage() {
       else next.add(id)
       return next
     })
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(selectable.map((r) => r.id)))
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(filtered.map((r) => r.id)))
 
-  const sendGroups = mergeGroups(selectedReports.map((r) => r.snapshot))
+  const confirmDelete = async () => {
+    setDelError(null)
+    setDeleting(true)
+    try {
+      await deleteClientReports(Array.from(selected))
+      setDelOpen(false)
+      setSelected(new Set())
+      await load()
+    } catch (e) {
+      setDelError(e instanceof Error ? e.message : 'Não consegui apagar')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const sendGroups = mergeGroups(sendable.map((r) => r.snapshot))
   const sendKeys = sendGroups.flatMap((g) => g.items.map((i) => i.key))
   const toggleSendKey = (key: string) =>
     setSendHidden((prev) => {
@@ -124,7 +152,7 @@ export default function RelatoriosPage() {
     setSendError(null)
     setSendResults(null)
     // Começa com o que já estava escondido no primeiro relatório marcado
-    setSendHidden(new Set(selectedReports[0]?.snapshot.hidden || []))
+    setSendHidden(new Set(sendable[0]?.snapshot.hidden || []))
     setSendOpen(true)
   }
   const closeSend = (value: boolean) => {
@@ -140,7 +168,7 @@ export default function RelatoriosPage() {
     setSendError(null)
     setSending(true)
     try {
-      setSendResults(await sendReportsToWhatsApp(Array.from(selected), message, Array.from(sendHidden)))
+      setSendResults(await sendReportsToWhatsApp(sendable.map((r) => r.id), message, Array.from(sendHidden)))
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'Erro ao enviar')
     } finally {
@@ -214,14 +242,14 @@ export default function RelatoriosPage() {
               </div>
             ) : (
               <>
-                {selectable.length > 0 && (
+                {filtered.length > 0 && (
                   <button
                     type="button"
                     onClick={toggleAll}
                     className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
                   >
-                    <Checkbox checked={allSelected} aria-label="Selecionar todos os rascunhos" />
-                    {allSelected ? 'Desmarcar todos' : selectable.length === 1 ? 'Selecionar o rascunho pronto para enviar' : `Selecionar os ${selectable.length} rascunhos prontos para enviar`}
+                    <Checkbox checked={allSelected} aria-label="Selecionar todos os relatórios" />
+                    {allSelected ? 'Desmarcar todos' : filtered.length === 1 ? 'Selecionar o relatório' : `Selecionar todos os ${filtered.length} relatórios`}
                   </button>
                 )}
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -233,16 +261,12 @@ export default function RelatoriosPage() {
                         selected.has(r.id) ? 'border-primary bg-primary/5' : 'border-border',
                       )}
                     >
-                      {canSend(r) ? (
-                        <Checkbox
-                          checked={selected.has(r.id)}
-                          onCheckedChange={() => toggle(r.id)}
-                          aria-label={`Selecionar relatório de ${r.client_name}`}
-                          className="h-5 w-5 shrink-0"
-                        />
-                      ) : (
-                        <span className="w-5 shrink-0" />
-                      )}
+                      <Checkbox
+                        checked={selected.has(r.id)}
+                        onCheckedChange={() => toggle(r.id)}
+                        aria-label={`Selecionar relatório de ${r.client_name}`}
+                        className="h-5 w-5 shrink-0"
+                      />
                       <Link href={`/relatorios/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                           <FileText className="h-5 w-5" />
@@ -269,15 +293,53 @@ export default function RelatoriosPage() {
           {/* Barra fixa: aparece quando há relatórios marcados */}
           {selected.size > 0 && (
             <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 p-3 backdrop-blur">
-              <div className="mx-auto flex max-w-3xl items-center gap-2">
+              <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
                 <span className="text-sm font-medium">{selected.size} selecionado{selected.size > 1 ? 's' : ''}</span>
                 <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Limpar</Button>
-                <Button className="ml-auto gap-2" onClick={openSend}>
-                  <Send className="h-4 w-4" /> Enviar ao cliente
+                <Button
+                  variant="outline"
+                  className="ml-auto gap-2 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => { setDelError(null); setDelOpen(true) }}
+                >
+                  <Trash2 className="h-4 w-4" /> Apagar{selected.size > 1 ? ` (${selected.size})` : ''}
+                </Button>
+                <Button
+                  className="gap-2"
+                  onClick={openSend}
+                  disabled={sendable.length === 0}
+                  title={sendable.length === 0 ? 'Só rascunho de cliente com grupo de WhatsApp pode ser enviado' : undefined}
+                >
+                  <Send className="h-4 w-4" /> Enviar ao cliente{sendable.length > 0 && sendable.length !== selected.size ? ` (${sendable.length})` : ''}
                 </Button>
               </div>
             </div>
           )}
+
+          <AlertDialog open={delOpen} onOpenChange={(v) => !deleting && setDelOpen(v)}>
+            <AlertDialogContent className="bg-card border-border">
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Apagar {selected.size === 1 ? 'este relatório' : `estes ${selected.size} relatórios`}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  O link {selected.size === 1 ? 'dele deixa' : 'deles deixa'} de funcionar e a ação não pode ser desfeita.
+                  {alreadySent > 0 && (
+                    <span className="mt-2 block font-medium text-destructive">
+                      Atenção: {alreadySent === 1 ? '1 já foi enviado' : `${alreadySent} já foram enviados`} ao cliente. O cliente que abrir o link vai ver "não encontrado".
+                    </span>
+                  )}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {delError && <p className="text-sm text-destructive">{delError}</p>}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+                <Button variant="destructive" disabled={deleting} onClick={confirmDelete} className="gap-2">
+                  {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Apagar
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           <Dialog open={sendOpen} onOpenChange={closeSend}>
             <DialogContent className="max-h-[90vh] w-[95vw] overflow-y-auto sm:max-w-lg bg-card border-border">
@@ -305,7 +367,7 @@ export default function RelatoriosPage() {
               ) : (
                 <>
                   <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-border bg-secondary/50 p-3 text-sm">
-                    {selectedReports.map((r) => (
+                    {sendable.map((r) => (
                       <li key={r.id} className="flex justify-between gap-3">
                         <span className="truncate font-medium">{r.client_name}</span>
                         <span className="truncate text-muted-foreground">{r.whatsapp_group_name}</span>
@@ -336,7 +398,7 @@ export default function RelatoriosPage() {
                       ))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Vale para {selected.size === 1 ? 'o relatório marcado' : `os ${selected.size} relatórios marcados`}. Métrica que o cliente não tem não aparece.
+                      Vale para {sendable.length === 1 ? 'o relatório marcado' : `os ${sendable.length} relatórios marcados`}. Métrica que o cliente não tem não aparece.
                     </p>
                   </div>
                   <div className="grid gap-2">
@@ -355,7 +417,7 @@ export default function RelatoriosPage() {
                   {sendError && <p className="text-sm text-destructive">{sendError}</p>}
                   <Button onClick={confirmSend} disabled={sending} className="w-full gap-2">
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                    {sending ? 'Enviando...' : `Enviar para ${selected.size} grupo${selected.size > 1 ? 's' : ''}`}
+                    {sending ? 'Enviando...' : `Enviar para ${sendable.length} grupo${sendable.length > 1 ? 's' : ''}`}
                   </Button>
                 </>
               )}
