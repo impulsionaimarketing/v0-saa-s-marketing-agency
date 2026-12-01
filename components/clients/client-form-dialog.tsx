@@ -264,6 +264,7 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
                     <SelectContent>
                       <SelectItem value="Mensagem">Mensagem</SelectItem>
                       <SelectItem value="Venda">Venda</SelectItem>
+                      <SelectItem value="Lead">Lead</SelectItem>
                       <SelectItem value="Alcance">Alcance</SelectItem>
                     </SelectContent>
                   </Select>

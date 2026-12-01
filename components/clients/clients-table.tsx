@@ -164,7 +164,7 @@ const ALL_COLUMNS: ColDef[] = [
     defaultVisible: false,
     minWidth: 'min-w-32',
     editType: 'select',
-    editOptions: ['Mensagem', 'Venda', 'Alcance'],
+    editOptions: ['Mensagem', 'Venda', 'Lead', 'Alcance'],
     render: (c) => <span className="text-sm">{c.campaign_type || '-'}</span>,
   },
   {

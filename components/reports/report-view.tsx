@@ -155,6 +155,36 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
             <ComparisonTable metrics={extra} current={cur} previous={prev} />
           </section>
 
+          {(snapshot.events || []).length > 0 && (
+            <section className="mt-6 break-inside-avoid">
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">Outros eventos</h2>
+              <div className="overflow-hidden rounded-lg border border-neutral-200">
+                <table className="w-full text-sm">
+                  <thead className="bg-neutral-50 text-xs text-neutral-500">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium">Evento</th>
+                      <th className="px-3 py-2 text-right font-medium">Período</th>
+                      <th className="px-3 py-2 text-right font-medium">Anterior</th>
+                      <th className="px-3 py-2 text-right font-medium">Variação</th>
+                      <th className="px-3 py-2 text-right font-medium">Custo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(snapshot.events || []).map((e) => (
+                      <tr key={e.key} className="border-t border-neutral-100">
+                        <td className="px-3 py-2">{e.label}</td>
+                        <td className="px-3 py-2 text-right font-medium">{num(e.current)}</td>
+                        <td className="px-3 py-2 text-right text-neutral-500">{num(e.previous)}</td>
+                        <td className="px-3 py-2 text-right"><Delta current={e.current} previous={e.previous} upIsGood={true} /></td>
+                        <td className="px-3 py-2 text-right text-neutral-500">{e.cost != null ? brl(e.cost) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           {snapshot.platforms.length > 1 &&
             snapshot.platforms.map((p) => (
               <section key={p.platform} className="mt-6 break-inside-avoid">

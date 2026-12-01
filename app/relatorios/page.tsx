@@ -3,18 +3,21 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { FileText, Plus, Loader2, ChevronRight } from 'lucide-react'
+import { FileText, Plus, Loader2, ChevronRight, Send, Check, X } from 'lucide-react'
 import { ProtectedRoute } from '@/components/auth/protected-route'
 import { ModuleAccessWrapper } from '@/components/auth/module-access-wrapper'
 import { AppShell } from '@/components/layout/app-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { getClients, type Client } from '@/lib/data/clients'
 import { getClientReports, createClientReport, type ClientReport } from '@/lib/data/client-reports'
+import { sendReportsToWhatsApp, type SendResult } from '@/lib/reports/send'
 import { cn } from '@/lib/utils'
 
 const STATUS_LABEL = { rascunho: 'Rascunho', enviado: 'Enviado', visualizado: 'Visualizado' } as const
@@ -23,6 +26,9 @@ const STATUS_STYLE = {
   enviado: 'bg-warning/10 text-warning border-warning/20',
   visualizado: 'bg-success/10 text-success border-success/20',
 } as const
+
+const DEFAULT_MESSAGE =
+  'Olá! Segue o relatório semanal da *{cliente}* ({periodo}):\n{link}\n\nQualquer dúvida é só chamar! 🚀'
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const fmtBR = (v: string) => v.split('-').reverse().join('/')
@@ -61,13 +67,21 @@ export default function RelatoriosPage() {
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
+  // Seleção para envio ao cliente
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [sendOpen, setSendOpen] = useState(false)
+  const [message, setMessage] = useState(DEFAULT_MESSAGE)
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const [sendResults, setSendResults] = useState<SendResult[] | null>(null)
+
+  const load = async () => {
+    const [r, c] = await Promise.all([getClientReports(), getClients({ status: 'Ativo' })])
+    setReports(r)
+    setClients(c)
+    setLoading(false)
+  }
   useEffect(() => {
-    async function load() {
-      const [r, c] = await Promise.all([getClientReports(), getClients({ status: 'Ativo' })])
-      setReports(r)
-      setClients(c)
-      setLoading(false)
-    }
     load()
   }, [])
 
@@ -78,6 +92,47 @@ export default function RelatoriosPage() {
       ),
     [reports, clientFilter, statusFilter],
   )
+
+  // Só rascunho com grupo de WhatsApp pode ir na seleção
+  const canSend = (r: ClientReport) => r.status === 'rascunho' && !!r.whatsapp_group_name
+  const selectable = filtered.filter(canSend)
+  const selectedReports = reports.filter((r) => selected.has(r.id))
+  const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.id))
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(selectable.map((r) => r.id)))
+
+  const openSend = () => {
+    setSendError(null)
+    setSendResults(null)
+    setSendOpen(true)
+  }
+  const closeSend = (value: boolean) => {
+    setSendOpen(value)
+    if (!value && sendResults) {
+      // Tira da seleção o que foi enviado; o que falhou continua marcado para tentar de novo
+      const failed = new Set(sendResults.filter((x) => !x.ok).map((x) => x.report_id))
+      setSelected(failed)
+      load()
+    }
+  }
+  const confirmSend = async () => {
+    setSendError(null)
+    setSending(true)
+    try {
+      setSendResults(await sendReportsToWhatsApp(Array.from(selected), message))
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : 'Erro ao enviar')
+    } finally {
+      setSending(false)
+    }
+  }
 
   const choosePreset = (p: Preset) => {
     setPreset(p)
@@ -103,7 +158,7 @@ export default function RelatoriosPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="relatorios" moduleDisplayName="Relatórios">
         <AppShell>
-          <div className="space-y-4">
+          <div className={cn('space-y-4', selected.size > 0 && 'pb-20')}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-bold">Relatórios</h1>
@@ -144,31 +199,127 @@ export default function RelatoriosPage() {
                 </div>
               </div>
             ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {filtered.map((r) => (
-                  <Link
-                    key={r.id}
-                    href={`/relatorios/${r.id}`}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 transition-colors active:bg-muted/50 sm:hover:bg-muted/30"
+              <>
+                {selectable.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleAll}
+                    className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <FileText className="h-5 w-5" />
+                    <Checkbox checked={allSelected} aria-label="Selecionar todos os rascunhos" />
+                    {allSelected ? 'Desmarcar todos' : `Selecionar os ${selectable.length} rascunhos prontos para enviar`}
+                  </button>
+                )}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {filtered.map((r) => (
+                    <div
+                      key={r.id}
+                      className={cn(
+                        'flex items-center gap-3 rounded-lg border bg-card p-3 transition-colors',
+                        selected.has(r.id) ? 'border-primary bg-primary/5' : 'border-border',
+                      )}
+                    >
+                      {canSend(r) ? (
+                        <Checkbox
+                          checked={selected.has(r.id)}
+                          onCheckedChange={() => toggle(r.id)}
+                          aria-label={`Selecionar relatório de ${r.client_name}`}
+                          className="h-5 w-5 shrink-0"
+                        />
+                      ) : (
+                        <span className="w-5 shrink-0" />
+                      )}
+                      <Link href={`/relatorios/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                          <FileText className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">{r.client_name || 'Cliente'}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {fmtBR(r.period_start)} a {fmtBR(r.period_end)}
+                            {r.status === 'rascunho' && !r.whatsapp_group_name && ' · sem grupo de WhatsApp'}
+                          </p>
+                        </div>
+                        <Badge variant="outline" className={cn('shrink-0 text-xs', STATUS_STYLE[r.status])}>
+                          {STATUS_LABEL[r.status]}
+                        </Badge>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </Link>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{r.client_name || 'Cliente'}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {fmtBR(r.period_start)} a {fmtBR(r.period_end)}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className={cn('shrink-0 text-xs', STATUS_STYLE[r.status])}>
-                      {STATUS_LABEL[r.status]}
-                    </Badge>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  </Link>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
+
+          {/* Barra fixa: aparece quando há relatórios marcados */}
+          {selected.size > 0 && (
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 p-3 backdrop-blur">
+              <div className="mx-auto flex max-w-3xl items-center gap-2">
+                <span className="text-sm font-medium">{selected.size} selecionado{selected.size > 1 ? 's' : ''}</span>
+                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Limpar</Button>
+                <Button className="ml-auto gap-2" onClick={openSend}>
+                  <Send className="h-4 w-4" /> Enviar ao cliente
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <Dialog open={sendOpen} onOpenChange={closeSend}>
+            <DialogContent className="w-[95vw] sm:max-w-lg bg-card border-border">
+              <DialogHeader>
+                <DialogTitle>{sendResults ? 'Resultado do envio' : 'Enviar relatórios ao cliente'}</DialogTitle>
+                <DialogDescription>
+                  {sendResults
+                    ? 'O que falhou continua marcado para você tentar de novo.'
+                    : 'A mensagem sai agora, no WhatsApp, para o grupo de cada cliente abaixo.'}
+                </DialogDescription>
+              </DialogHeader>
+
+              {sendResults ? (
+                <ul className="space-y-1.5 text-sm">
+                  {sendResults.map((x) => (
+                    <li key={x.report_id} className="flex items-start gap-2">
+                      {x.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />}
+                      <span>
+                        <span className="font-medium">{x.client_name}</span>
+                        {x.ok ? ' · enviado' : <span className="text-destructive"> · {x.error}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-border bg-secondary/50 p-3 text-sm">
+                    {selectedReports.map((r) => (
+                      <li key={r.id} className="flex justify-between gap-3">
+                        <span className="truncate font-medium">{r.client_name}</span>
+                        <span className="truncate text-muted-foreground">{r.whatsapp_group_name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="grid gap-2">
+                    <Label htmlFor="msg">Mensagem</Label>
+                    <Textarea
+                      id="msg"
+                      rows={5}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      className="bg-secondary border-border"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {'{cliente}'}, {'{periodo}'} e {'{link}'} são trocados em cada envio.
+                    </p>
+                  </div>
+                  {sendError && <p className="text-sm text-destructive">{sendError}</p>}
+                  <Button onClick={confirmSend} disabled={sending} className="w-full gap-2">
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    {sending ? 'Enviando...' : `Enviar para ${selected.size} grupo${selected.size > 1 ? 's' : ''}`}
+                  </Button>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
 
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogContent className="w-[95vw] sm:max-w-md bg-card border-border">

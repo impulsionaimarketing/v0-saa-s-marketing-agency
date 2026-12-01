@@ -1,0 +1,266 @@
+{
+  "name": "Relatórios - enviar no WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "relatorios/enviar",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e3b46c79-39b0-4069-8825-5db50ee17c1a",
+      "name": "Webhook enviar relatórios",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a9044445-93e7-49b0-b809-c8d34afcc6af"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3e3678aa-c3cd-40c0-96d6-b3cb1b7c8ad1",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            },
+            {
+              "id": "69968f21-4e12-43c5-a7d1-911895b3431d",
+              "name": "evolutionUrl",
+              "value": "https://evolutionapi.impulsionaimarketing.com.br",
+              "type": "string"
+            },
+            {
+              "id": "9c00c684-dcb1-4769-882b-13e7791bbb9c",
+              "name": "evolutionKey",
+              "value": "COLE_AQUI_A_APIKEY_DA_EVOLUTION",
+              "type": "string"
+            },
+            {
+              "id": "a42a13d4-704d-4c8b-a284-6627d07e6a3c",
+              "name": "evolutionInstance",
+              "value": "COLE_AQUI_O_NOME_DA_INSTANCIA_QUE_ESTA_NOS_GRUPOS_DOS_CLIENTES",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "81552e41-00c5-49cb-a032-460c50a6e2ba",
+      "name": "Config envio",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Só aceita pedido com o segredo certo; depois cria um item por mensagem\nconst cfg = $('Config envio').first().json;\nconst req = $('Webhook enviar relatórios').first().json;\nconst secret = (req.headers || {})['x-cron-secret'];\nif (!cfg.cronSecret || secret !== cfg.cronSecret) return [{ json: { unauthorized: true } }];\nconst items = (req.body && req.body.items) || [];\nconst valid = items.filter((i) => i && i.report_id && i.group_id && i.text && String(i.group_id).endsWith('@g.us'));\nreturn valid.length ? valid.map((i) => ({ json: i })) : [{ json: { empty: true } }];"
+      },
+      "id": "39d06851-3b5a-4f86-bc0f-7e0d155e1ffd",
+      "name": "Validar e separar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bafaf7c3-f923-47b1-be88-cd059a04d644",
+              "leftValue": "={{ $json.unauthorized === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1e0e5f22-22fd-441b-8007-6149ec30b5d9",
+      "name": "Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'não autorizado' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "0e3fbd5c-f451-415f-b7ae-08e23a00036b",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config envio').first().json.evolutionUrl }}/message/sendText/{{ $('Config envio').first().json.evolutionInstance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Config envio').first().json.evolutionKey }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.group_id, text: $json.text, delay: 1500 }) }}",
+        "options": {}
+      },
+      "id": "c2dd2338-1b19-4166-a7c9-66c695127e4c",
+      "name": "Enviar no grupo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Confere, mensagem por mensagem, se a Evolution aceitou o envio\nconst sent = $('Validar e separar').all();\nconst results = [];\n$input.all().forEach((it, i) => {\n  const ctx = (sent[i] && sent[i].json) || {};\n  const j = it.json || {};\n  if (ctx.empty) return;\n  const ok = !j.error && !!(j.key || j.status === 'PENDING' || j.status === 'SERVER_ACK');\n  results.push({ report_id: ctx.report_id, ok,\n    error: ok ? undefined : (typeof j.error === 'string' ? j.error : JSON.stringify(j.error || j)).slice(0, 300) });\n});\nreturn [{ json: { results } }];"
+      },
+      "id": "12e96244-d174-49f6-8511-0f211b79637d",
+      "name": "Montar resultados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "213c80ae-c3ee-48ad-ab1e-17e7088e1eca",
+      "name": "Responder resultados",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook enviar relatórios": {
+      "main": [
+        [
+          {
+            "node": "Config envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config envio": {
+      "main": [
+        [
+          {
+            "node": "Validar e separar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar e separar": {
+      "main": [
+        [
+          {
+            "node": "Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Responder 401",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar no grupo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar no grupo": {
+      "main": [
+        [
+          {
+            "node": "Montar resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resultados": {
+      "main": [
+        [
+          {
+            "node": "Responder resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

@@ -58,7 +58,7 @@ export const CLIENT_TYPES = ['Serviço', 'Infoproduto', 'Local'] as const
 export type ClientType = (typeof CLIENT_TYPES)[number]
 
 // Campaign types
-export const CAMPAIGN_TYPES = ['Mensagem', 'Venda', 'Alcance'] as const
+export const CAMPAIGN_TYPES = ['Mensagem', 'Venda', 'Lead', 'Alcance'] as const
 export type CampaignType = (typeof CAMPAIGN_TYPES)[number]
 
 // Contract statuses

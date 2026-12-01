@@ -26,6 +26,14 @@ export interface PlatformSummary {
   previous: ReportTotals
 }
 
+export interface ReportEvent {
+  key: string
+  label: string
+  current: number
+  previous: number
+  cost: number | null      // investimento do período ÷ eventos (custo por evento)
+}
+
 export interface ReportSnapshot {
   client_name: string
   campaign_type: string | null       // Mensagem | Venda | Alcance
@@ -34,6 +42,7 @@ export interface ReportSnapshot {
   previous_period: { start: string; end: string }
   total: { current: ReportTotals; previous: ReportTotals }
   platforms: PlatformSummary[]
+  events?: ReportEvent[]               // outros eventos da semana (leads, compras, conversas, carrinho...)
   instagram?: FollowersSummary[]      // seguidores (só contas com leitura no período)
   generated_at: string
 }
@@ -42,6 +51,7 @@ export interface ClientReport {
   id: string
   client_id: string
   client_name?: string
+  whatsapp_group_name?: string | null   // grupo do cliente no WhatsApp (null: sem grupo cadastrado)
   title: string
   period_start: string
   period_end: string
@@ -87,7 +97,7 @@ async function fetchRows(clientId: string, start: string, end: string) {
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabase
       .from("ads_insights_daily")
-      .select("platform, spend, impressions, clicks, link_clicks, reach, results, result_type, conversion_value")
+      .select("platform, spend, impressions, clicks, link_clicks, reach, results, result_type, conversion_value, raw")
       .eq("client_id", clientId)
       .gte("report_date", start)
       .lte("report_date", end)
@@ -119,7 +129,32 @@ function summarize(rows: any[]) {
   }
 }
 
-const RESULT_LABEL: Record<string, string> = { Mensagem: "conversas", Venda: "compras", Alcance: "alcance" }
+const RESULT_LABEL: Record<string, string> = { Mensagem: "conversas", Venda: "compras", Lead: "leads", Alcance: "alcance" }
+
+// Eventos que a Meta devolve em raw.actions. Cada evento tem apelidos (a Meta repete o mesmo evento
+// com nomes diferentes): vale o primeiro que existir, para não contar em dobro.
+const EVENTS: { key: string; label: string; aliases: string[] }[] = [
+  { key: "leads", label: "Leads", aliases: ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead"] },
+  { key: "messages", label: "Conversas iniciadas", aliases: ["onsite_conversion.messaging_conversation_started_7d"] },
+  { key: "purchases", label: "Compras", aliases: ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"] },
+  { key: "add_to_cart", label: "Adições ao carrinho", aliases: ["omni_add_to_cart", "add_to_cart", "offsite_conversion.fb_pixel_add_to_cart"] },
+  { key: "checkout", label: "Início de checkout", aliases: ["omni_initiated_checkout", "initiate_checkout", "offsite_conversion.fb_pixel_initiate_checkout"] },
+  { key: "page_views", label: "Visualizações da página", aliases: ["omni_landing_page_view", "landing_page_view"] },
+]
+// O evento que já é o "resultado" principal do cliente não se repete na lista
+const MAIN_EVENT: Record<string, string> = { Mensagem: "messages", Venda: "purchases", Lead: "leads" }
+
+function sumEvents(rows: any[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const r of rows) {
+    const actions: any[] = (r.raw && r.raw.actions) || []
+    for (const e of EVENTS) {
+      const found = e.aliases.map((a) => actions.find((x) => x.action_type === a)).find(Boolean)
+      if (found) out[e.key] = (out[e.key] || 0) + (Number(found.value) || 0)
+    }
+  }
+  return out
+}
 
 export async function buildReportSnapshot(clientId: string, start: string, end: string): Promise<ReportSnapshot> {
   const supabase = await createClient()
@@ -139,6 +174,9 @@ export async function buildReportSnapshot(clientId: string, start: string, end: 
     fetchRows(clientId, start, end),
     fetchRows(clientId, fmt(prevStart), fmt(prevEnd)),
   ])
+  const curEvents = sumEvents(currentRows)
+  const prevEvents = sumEvents(previousRows)
+  const mainEvent = MAIN_EVENT[client.campaign_type as string]
   const cur = summarize(currentRows)
   const prev = summarize(previousRows)
 
@@ -158,6 +196,13 @@ export async function buildReportSnapshot(clientId: string, start: string, end: 
     previous_period: { start: fmt(prevStart), end: fmt(prevEnd) },
     total: { current: cur.total, previous: prev.total },
     platforms,
+    events: EVENTS.filter((e) => e.key !== mainEvent && ((curEvents[e.key] || 0) > 0 || (prevEvents[e.key] || 0) > 0)).map((e) => ({
+      key: e.key,
+      label: e.label,
+      current: curEvents[e.key] || 0,
+      previous: prevEvents[e.key] || 0,
+      cost: (curEvents[e.key] || 0) > 0 ? cur.total.spend / curEvents[e.key] : null,
+    })),
     generated_at: new Date().toISOString(),
   }
 }
@@ -196,13 +241,21 @@ export async function getClientReports(): Promise<ClientReport[]> {
     const supabase = await createClient()
     const { data, error } = await supabase
       .from("client_reports")
-      .select("*, clients:client_id (name)")
+      .select("*, clients:client_id (name, whatsapp_group_name, whatsapp_group_id)")
       .order("created_at", { ascending: false })
     if (error) {
       console.error("[v0] Error fetching reports:", error)
       return []
     }
-    return (data || []).map((r: any) => ({ ...r, client_name: r.clients?.name ?? r.snapshot?.client_name }))
+    return (data || []).map((r: any) => {
+      const { clients, ...rest } = r
+      return {
+        ...rest,
+        client_name: clients?.name ?? r.snapshot?.client_name,
+        // só informa se há grupo (o id do grupo não sai do servidor)
+        whatsapp_group_name: clients?.whatsapp_group_id ? clients.whatsapp_group_name || 'Grupo do WhatsApp' : null,
+      }
+    })
   } catch (error) {
     console.error("[v0] Error fetching reports:", error)
     return []

@@ -22,7 +22,7 @@ export interface Client {
   id: string
   name: string
   type: "Serviço" | "Infoproduto" | "Local"
-  campaign_type: "Mensagem" | "Venda" | "Alcance"
+  campaign_type: "Mensagem" | "Venda" | "Lead" | "Alcance"
   payment_frequency: "Semanal" | "Quinzenal" | "Mensal" | "Bimestral" | "Trimestral" | "Anual"
   plan: string
   monthly_value: number
