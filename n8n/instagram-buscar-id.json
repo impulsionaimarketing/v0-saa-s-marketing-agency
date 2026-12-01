@@ -1,0 +1,320 @@
+{
+  "name": "Instagram - buscar ID pelo @",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "instagram/buscar-id",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c7d8b9fa-15ac-4d9f-adde-86a588512570",
+      "name": "Webhook buscar ID",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f6d0122c-cb36-43d4-8ae9-e120ddfa2d43"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c48dfc21-157b-465b-8dae-82ece4321e08",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            },
+            {
+              "id": "4f7552eb-59e4-4e08-8aad-2ae8dca26dac",
+              "name": "metaApiVersion",
+              "value": "v21.0",
+              "type": "string"
+            },
+            {
+              "id": "6e4112d0-6cdc-442e-9496-37f0ed373cce",
+              "name": "baseInstagramId",
+              "value": "17841402377625339",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1969f65-a6c0-4d89-ac75-e3988474b95b",
+      "name": "Config busca",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config busca').first().json;\nconst req = $('Webhook buscar ID').first().json;\nif (!cfg.cronSecret || (req.headers || {})['x-cron-secret'] !== cfg.cronSecret) return [{ json: { unauthorized: true } }];\n// aceita @usuario, usuario ou link do perfil\nlet u = String((req.body || {}).username || '').trim().toLowerCase();\nu = u.replace(/^https?:\\/\\/(www\\.)?instagram\\.com\\//, '').split(/[/?#]/)[0].replace(/^@/, '');\nif (!/^[a-z0-9._]{1,30}$/.test(u)) return [{ json: { invalid: true } }];\nreturn [{ json: { username: u } }];"
+      },
+      "id": "20ee65ce-b007-4a24-bad2-1761ad9dd380",
+      "name": "Validar pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8b4e7b7b-633e-4cfd-a991-d4073dfbe171",
+              "leftValue": "={{ $json.unauthorized === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4db6bb6d-b630-489b-9599-dc9ca45967e3",
+      "name": "Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'não autorizado' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "ce0c7186-5440-4a24-83d8-07fb9d894131",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "21a4cc0c-8b04-4b6a-aae0-975ef9121a7b",
+              "leftValue": "={{ $json.invalid === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "734ab97f-0e99-45a7-97f4-49114f992290",
+      "name": "Usuário válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ found: false, error: 'Usuário inválido. Digite só o @ do perfil.' }) }}",
+        "options": {}
+      },
+      "id": "fb45f4a4-1ed1-4d06-a430-58bef869bb54",
+      "name": "Responder inválido",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config busca').first().json.metaApiVersion }}/{{ $('Config busca').first().json.baseInstagramId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "=business_discovery.username({{ $json.username }}){id,username,name,followers_count}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8f438bcc-c2be-4682-987d-0cee96f7f54c",
+      "name": "Consultar perfil",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $json || {};\nconst d = j.business_discovery;\nif (d && d.id) {\n  return [{ json: { found: true, id: String(d.id), username: d.username, name: d.name || null, followers: d.followers_count ?? null } }];\n}\nreturn [{ json: { found: false,\n  error: 'Não encontrei. Confira o @ e se o perfil é profissional (comercial ou criador) e público.' } }];"
+      },
+      "id": "4e50ba94-e2b2-42a6-a444-7a18abaeb20f",
+      "name": "Montar resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "c8ecbb8c-92fb-469f-95ef-f2dcebdbe35b",
+      "name": "Responder perfil",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook buscar ID": {
+      "main": [
+        [
+          {
+            "node": "Config busca",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config busca": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Responder 401",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Usuário válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuário válido?": {
+      "main": [
+        [
+          {
+            "node": "Responder inválido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar perfil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar perfil": {
+      "main": [
+        [
+          {
+            "node": "Montar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder perfil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

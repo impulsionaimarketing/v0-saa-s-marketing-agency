@@ -24,8 +24,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Plus, Loader2, Building2, MessageSquare, TrendingUp, Trash2, Smartphone, Instagram } from 'lucide-react'
+import { Plus, Loader2, Building2, MessageSquare, TrendingUp, Trash2, Smartphone, Instagram, Search } from 'lucide-react'
 import { CRM_SERVICES, type ClientService } from '@/lib/data/crm-config'
+import { lookupInstagramId } from '@/lib/data/instagram-lookup'
 import { createClientRecord, updateClient, type Client, type WhatsAppInstance, type InstagramAccount } from '@/lib/data/clients'
 
 interface ClientFormDialogProps {
@@ -54,6 +55,27 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
     username: '',
     account_id: '',
   })
+  const [igLooking, setIgLooking] = useState(false)
+  const [igMessage, setIgMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  // Busca o ID da conta profissional pelo @ e preenche o campo. Devolve o ID (ou null se não achou).
+  const findInstagramId = async (): Promise<string | null> => {
+    setIgMessage(null)
+    setIgLooking(true)
+    try {
+      const r = await lookupInstagramId(newInstagram.username)
+      if (!r.ok || !r.id) {
+        setIgMessage({ ok: false, text: r.error || 'Não encontrei esse perfil.' })
+        return null
+      }
+      setNewInstagram((prev) => ({ ...prev, username: r.username || prev.username, account_id: r.id! }))
+      const seguidores = r.followers != null ? ` · ${new Intl.NumberFormat('pt-BR').format(r.followers)} seguidores` : ''
+      setIgMessage({ ok: true, text: `Encontrado: ${r.name || r.username}${seguidores}. Confira se é o perfil certo.` })
+      return r.id
+    } finally {
+      setIgLooking(false)
+    }
+  }
 
   // Sync form data and instances whenever the dialog opens
   useEffect(() => {
@@ -724,13 +746,34 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="instagram_username">Username</Label>
-                    <Input
-                      id="instagram_username"
-                      value={newInstagram.username}
-                      onChange={(e) => setNewInstagram(prev => ({ ...prev, username: e.target.value }))}
-                      placeholder="@usuario"
-                      className="bg-secondary border-border"
-                    />
+                    <div className="flex gap-2">
+                      <Input
+                        id="instagram_username"
+                        value={newInstagram.username}
+                        onChange={(e) => {
+                          setNewInstagram(prev => ({ ...prev, username: e.target.value }))
+                          setIgMessage(null)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            if (newInstagram.username.trim()) findInstagramId()
+                          }
+                        }}
+                        placeholder="@usuario"
+                        className="bg-secondary border-border"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="shrink-0 gap-2"
+                        disabled={igLooking || !newInstagram.username.trim()}
+                        onClick={findInstagramId}
+                      >
+                        {igLooking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                        Buscar ID
+                      </Button>
+                    </div>
                   </div>
 
                   <div className="grid gap-2">
@@ -745,15 +788,30 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
                   </div>
                 </div>
 
+                {igMessage && (
+                  <p className={`mt-2 text-sm ${igMessage.ok ? 'text-success' : 'text-destructive'}`}>{igMessage.text}</p>
+                )}
+
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   className="mt-3 gap-2"
-                  onClick={() => {
+                  disabled={igLooking}
+                  onClick={async () => {
                     if (!newInstagram.username && !newInstagram.account_id) return
-                    setInstagramAccounts(prev => [...prev, newInstagram])
+                    let account = newInstagram
+                    // Só o @ preenchido: busca o ID antes de adicionar
+                    if (account.username && !account.account_id) {
+                      const id = await findInstagramId()
+                      if (!id) return
+                      account = { ...account, account_id: id }
+                    }
+                    // Guarda o usuário sem o @ (igual ao que já está cadastrado nos outros clientes)
+                    account = { ...account, username: account.username.trim().replace(/^@/, '') }
+                    setInstagramAccounts(prev => [...prev, account])
                     setNewInstagram({ username: '', account_id: '' })
+                    setIgMessage(null)
                   }}
                 >
                   <Plus className="h-4 w-4" />
