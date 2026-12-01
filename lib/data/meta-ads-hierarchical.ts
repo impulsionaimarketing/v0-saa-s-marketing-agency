@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { addEvents } from '@/lib/ads/events'
 
 // Tráfego pago (Meta Ads + Google Ads) lido da tabela ads_insights_daily,
 // alimentada pelo fluxo "Tráfego pago - sincronizar" do n8n.
@@ -13,6 +14,11 @@ interface BaseMetrics {
   total_spend: number
   total_impressions: number
   total_clicks: number
+  total_clicks_all: number            // todos os cliques (total_clicks são só os cliques no link)
+  events: Record<string, number>      // métricas do catálogo (leads, vídeo, engajamento...)
+  quality_ranking: string | null
+  engagement_rate_ranking: string | null
+  conversion_rate_ranking: string | null
   total_results: number
   // Resultados separados por tipo (conversas, compras, conversões...): somar tipos diferentes engana
   results_by_type: Record<string, number>
@@ -53,9 +59,12 @@ export interface AdsSyncInfo {
   errors: { platform: string; client_name: string | null; error: string | null }[]
 }
 
-const COLUMNS =
+const BASE_COLUMNS =
   'platform, client_id, client_name, report_date, campaign_id, campaign_name, campaign_objective, campaign_status, ' +
-  'adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, link_clicks, results, result_type, conversion_value'
+  'adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, link_clicks, results, result_type, conversion_value, raw'
+// Colunas novas (migrations/ads_more_metrics.sql). Se o SQL ainda não foi rodado, a leitura cai para as básicas.
+const EXTRA_COLUMNS =
+  ', outbound_clicks, thruplays, video_p25, video_p50, video_p75, video_p100, quality_ranking, engagement_rate_ranking, conversion_rate_ranking'
 
 // O Supabase devolve no máximo 1000 linhas por consulta: lê em páginas
 async function fetchAll(
@@ -64,9 +73,15 @@ async function fetchAll(
   const supabase = await createClient()
   const pageSize = 1000
   const all: any[] = []
+  let columns = BASE_COLUMNS + EXTRA_COLUMNS
   for (let from = 0; ; from += pageSize) {
-    const query = build(supabase.from('ads_insights_daily').select(COLUMNS)).range(from, from + pageSize - 1)
+    const query = build(supabase.from('ads_insights_daily').select(columns)).range(from, from + pageSize - 1)
     const { data, error } = await query
+    if (error && columns !== BASE_COLUMNS && /column/i.test(error.message || '')) {
+      columns = BASE_COLUMNS
+      from -= pageSize
+      continue
+    }
     if (error) {
       console.error('[v0] Error fetching ads insights:', error)
       throw new Error('Erro ao buscar dados de anúncios')
@@ -81,6 +96,7 @@ function emptyMetrics(): BaseMetrics {
   return {
     total_spend: 0, total_impressions: 0, total_clicks: 0,
     total_results: 0, results_by_type: {}, total_conversion_value: 0, result_type: null,
+    total_clicks_all: 0, events: {}, quality_ranking: null, engagement_rate_ranking: null, conversion_rate_ranking: null,
     ctr: 0, cpc: 0, cpm: 0, cost_per_result: 0,
   }
 }
@@ -91,6 +107,11 @@ function accumulate(m: BaseMetrics, row: any) {
   // Cliques no link (como no Gerenciador de Anúncios); sem esse dado (Google, histórico antigo) usa todos os cliques.
   // Alcance não entra: não pode ser somado entre anúncios e dias (a mesma pessoa contaria várias vezes).
   m.total_clicks += Number(row.link_clicks ?? row.clicks) || 0
+  m.total_clicks_all += Number(row.clicks) || 0
+  addEvents(m.events, row)
+  for (const k of ['quality_ranking', 'engagement_rate_ranking', 'conversion_rate_ranking'] as const) {
+    if (row[k]) m[k] = row[k]
+  }
   const res = Number(row.results) || 0
   m.total_results += res
   if (res > 0) {
@@ -172,8 +193,16 @@ export async function getCampaignMetrics(
       if (row.campaign_objective) c.campaign_objective = row.campaign_objective
     }
   }
+  // O Meta não informa o status da campanha: deduz pela entrega. Teve linha nos últimos 2 dias = entregando.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' }).format(new Date())
+  const limit = new Date(new Date(today + 'T00:00:00Z').getTime() - 2 * 86400000).toISOString().slice(0, 10)
   return Array.from(map.values())
-    .map(({ _lastDate, ...c }) => finish(c))
+    .map(({ _lastDate, ...c }) => {
+      if (c.platform === 'meta' && !c.campaign_status && endDate >= limit) {
+        c.campaign_status = _lastDate >= limit ? 'ENTREGANDO' : 'SEM ENTREGA'
+      }
+      return finish(c)
+    })
     .sort((a, b) => b.total_spend - a.total_spend)
 }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useTransition } from 'react'
+import { useState, useEffect, useTransition, type ReactNode } from 'react'
 import { ProtectedRoute } from '@/components/auth/protected-route'
 import { ModuleAccessWrapper } from '@/components/auth/module-access-wrapper'
 import { AppShell } from '@/components/layout/app-shell'
@@ -28,8 +28,11 @@ import {
   RefreshCw,
   Target,
   AlertTriangle,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Checkbox } from '@/components/ui/checkbox'
+import { METRICS, GROUP_LABEL } from '@/lib/ads/events'
 import { Calendar } from '@/components/ui/calendar'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -277,6 +280,89 @@ export default function TrafegoPage() {
   const formatPercentage = (value: number) => {
     return value.toFixed(2).replace('.', ',') + '%'
   }
+
+  // ---------- Colunas da tabela (as básicas vêm marcadas; o resto o usuário escolhe) ----------
+  interface Col {
+    key: string
+    label: string
+    group: string
+    base?: boolean
+    adOnly?: boolean
+    cell: (row: any) => ReactNode
+    cellClass?: (row: any) => string
+  }
+  const dash = (n: number, fmt: (v: number) => string) => (n > 0 ? fmt(n) : '-')
+  const ev = (row: any, key: string): number => (row.events && row.events[key]) || 0
+  const RANKING: Record<string, string> = {
+    ABOVE_AVERAGE: 'Acima da média',
+    AVERAGE: 'Média',
+    BELOW_AVERAGE_35: 'Abaixo (35% piores)',
+    BELOW_AVERAGE_20: 'Abaixo (20% piores)',
+    BELOW_AVERAGE_10: 'Abaixo (10% piores)',
+  }
+  const costOf = (key: string, label: string): Col => ({
+    key: `cost_${key}`,
+    label: `Custo por ${label}`,
+    group: 'Custo por evento',
+    cell: (r) => dash(ev(r, key) > 0 ? r.total_spend / ev(r, key) : 0, formatCurrency),
+  })
+  const COLS: Col[] = [
+    {
+      key: 'results', label: 'Resultados', group: 'Principais', base: true,
+      cell: (row) =>
+        row.total_results > 0 ? (
+          <>
+            {formatNumber(row.total_results)}
+            {row.result_type && <span className="ml-1 text-xs text-muted-foreground">{row.result_type}</span>}
+          </>
+        ) : '-',
+    },
+    { key: 'cpr', label: 'Custo/result.', group: 'Principais', base: true,
+      cell: (r) => dash(r.cost_per_result, formatCurrency), cellClass: (r) => cn('font-medium', cprColor(r.cost_per_result)) },
+    { key: 'impressions', label: 'Impressões', group: 'Principais', base: true, cell: (r) => formatNumber(r.total_impressions) },
+    { key: 'clicks', label: 'Cliques (link)', group: 'Principais', base: true, cell: (r) => formatNumber(r.total_clicks) },
+    { key: 'ctr', label: 'CTR', group: 'Principais', base: true, cell: (r) => formatPercentage(r.ctr), cellClass: () => 'text-blue-600 font-medium' },
+    { key: 'spend', label: 'Investimento', group: 'Principais', base: true, cell: (r) => formatCurrency(r.total_spend), cellClass: () => 'font-semibold' },
+    { key: 'cpc', label: 'CPC', group: 'Principais', base: true, cell: (r) => formatCurrency(r.cpc) },
+    { key: 'cpm', label: 'CPM', group: 'Principais', base: true, cell: (r) => formatCurrency(r.cpm) },
+    { key: 'clicks_all', label: 'Cliques (todos)', group: 'Principais', cell: (r) => formatNumber(r.total_clicks_all) },
+    { key: 'revenue', label: 'Faturamento', group: 'Principais', cell: (r) => dash(r.total_conversion_value, formatCurrency) },
+    { key: 'roas', label: 'ROAS', group: 'Principais',
+      cell: (r) => (r.total_spend > 0 && r.total_conversion_value > 0 ? (r.total_conversion_value / r.total_spend).toFixed(2).replace('.', ',') + 'x' : '-') },
+    // Catálogo: conversões, engajamento e vídeo
+    ...METRICS.map((m): Col => ({
+      key: m.key, label: m.label, group: GROUP_LABEL[m.group], cell: (r) => dash(ev(r, m.key), formatNumber),
+    })),
+    costOf('leads', 'lead'),
+    costOf('messages', 'conversa'),
+    costOf('purchases', 'compra'),
+    costOf('add_to_cart', 'carrinho'),
+    costOf('video_views', 'view de vídeo (3s)'),
+    costOf('thruplays', 'ThruPlay'),
+    { key: 'hook_rate', label: 'Taxa de gancho (3s ÷ impr.)', group: 'Vídeo',
+      cell: (r) => (r.total_impressions > 0 && ev(r, 'video_views') > 0 ? formatPercentage((ev(r, 'video_views') / r.total_impressions) * 100) : '-') },
+    { key: 'hold_rate', label: 'Retenção (ThruPlay ÷ 3s)', group: 'Vídeo',
+      cell: (r) => (ev(r, 'video_views') > 0 && ev(r, 'thruplays') > 0 ? formatPercentage((ev(r, 'thruplays') / ev(r, 'video_views')) * 100) : '-') },
+    { key: 'quality_ranking', label: 'Ranking de qualidade', group: 'Qualidade do anúncio', adOnly: true, cell: (r) => RANKING[r.quality_ranking] || '-' },
+    { key: 'engagement_rate_ranking', label: 'Ranking de engajamento', group: 'Qualidade do anúncio', adOnly: true, cell: (r) => RANKING[r.engagement_rate_ranking] || '-' },
+    { key: 'conversion_rate_ranking', label: 'Ranking de conversão', group: 'Qualidade do anúncio', adOnly: true, cell: (r) => RANKING[r.conversion_rate_ranking] || '-' },
+  ]
+  const DEFAULT_COLS = COLS.filter((c) => c.base).map((c) => c.key)
+  const [chosenCols, setChosenCols] = useState<string[]>(DEFAULT_COLS)
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('trafego-colunas-v1') || 'null')
+      if (Array.isArray(saved) && saved.length) setChosenCols(saved)
+    } catch {}
+  }, [])
+  const saveCols = (keys: string[]) => {
+    setChosenCols(keys)
+    try { localStorage.setItem('trafego-colunas-v1', JSON.stringify(keys)) } catch {}
+  }
+  const toggleCol = (key: string) =>
+    saveCols(chosenCols.includes(key) ? chosenCols.filter((k) => k !== key) : [...chosenCols, key])
+  const visibleCols = COLS.filter((c) => chosenCols.includes(c.key) && (!c.adOnly || level === 'ad'))
+  const colGroups = Array.from(new Set(COLS.map((c) => c.group)))
 
   // Get current data to display
   const getCurrentData = () => {
@@ -601,6 +687,33 @@ export default function TrafegoPage() {
                   <>
                   {/* Ordenar */}
                   <div className="mb-3 flex items-center gap-2 overflow-x-auto">
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" size="sm" className="hidden shrink-0 gap-2 sm:inline-flex">
+                          <SlidersHorizontal className="h-4 w-4" /> Colunas ({visibleCols.length})
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="max-h-[70vh] w-80 overflow-y-auto">
+                        <div className="mb-3 flex items-center justify-between">
+                          <p className="text-sm font-medium">Quais métricas mostrar</p>
+                          <Button variant="ghost" size="sm" onClick={() => saveCols(DEFAULT_COLS)}>Padrão</Button>
+                        </div>
+                        {colGroups.map((g) => (
+                          <div key={g} className="mb-3">
+                            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</p>
+                            <div className="space-y-1.5">
+                              {COLS.filter((c) => c.group === g).map((c) => (
+                                <label key={c.key} className="flex cursor-pointer items-center gap-2 text-sm">
+                                  <Checkbox checked={chosenCols.includes(c.key)} onCheckedChange={() => toggleCol(c.key)} />
+                                  {c.label}
+                                  {c.adOnly && <span className="text-xs text-muted-foreground">(só anúncio)</span>}
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </PopoverContent>
+                    </Popover>
                     <span className="shrink-0 text-xs text-muted-foreground">Ordenar por</span>
                     {([
                       { value: 'spend', label: 'Investimento' },
@@ -688,21 +801,16 @@ export default function TrafegoPage() {
                               <TableHead>Status</TableHead>
                             </>
                           )}
-                          <TableHead className="text-right">Resultados</TableHead>
-                          <TableHead className="text-right">Custo/result.</TableHead>
-                          <TableHead className="text-right">Impressões</TableHead>
-                          <TableHead className="text-right">Cliques (link)</TableHead>
-                          <TableHead className="text-right">CTR</TableHead>
-                          <TableHead className="text-right">Investimento</TableHead>
-                          <TableHead className="text-right">CPC</TableHead>
-                          <TableHead className="text-right">CPM</TableHead>
+                          {visibleCols.map((c) => (
+                            <TableHead key={c.key} className="text-right whitespace-nowrap">{c.label}</TableHead>
+                          ))}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {currentData.length === 0 ? (
                           <TableRow>
                             <TableCell
-                              colSpan={level === 'campaign' ? 12 : 9}
+                              colSpan={(level === 'campaign' ? 4 : 1) + visibleCols.length}
                               className="text-center py-8 text-muted-foreground"
                             >
                               Nenhum dado disponível para o período selecionado
@@ -738,9 +846,9 @@ export default function TrafegoPage() {
                                       variant="outline"
                                       className={cn(
                                         'text-xs',
-                                        ['ACTIVE', 'ENABLED'].includes(row.campaign_status) && 'bg-success/10 text-success border-success/20',
+                                        ['ACTIVE', 'ENABLED', 'ENTREGANDO'].includes(row.campaign_status) && 'bg-success/10 text-success border-success/20',
                                         row.campaign_status === 'PAUSED' && 'bg-warning/10 text-warning border-warning/20',
-                                        ['ARCHIVED', 'REMOVED'].includes(row.campaign_status) && 'bg-muted text-muted-foreground border-muted'
+                                        ['ARCHIVED', 'REMOVED', 'SEM ENTREGA'].includes(row.campaign_status) && 'bg-muted text-muted-foreground border-muted'
                                       )}
                                     >
                                       {row.campaign_status}
@@ -748,31 +856,11 @@ export default function TrafegoPage() {
                                   </TableCell>
                                 </>
                               )}
-                              <TableCell className="text-right">
-                                {row.total_results > 0 ? (
-                                  <>
-                                    {formatNumber(row.total_results)}
-                                    {row.result_type && (
-                                      <span className="ml-1 text-xs text-muted-foreground">{row.result_type}</span>
-                                    )}
-                                  </>
-                                ) : (
-                                  '-'
-                                )}
-                              </TableCell>
-                              <TableCell className={cn('text-right font-medium', cprColor(row.cost_per_result))}>
-                                {row.cost_per_result > 0 ? formatCurrency(row.cost_per_result) : '-'}
-                              </TableCell>
-                              <TableCell className="text-right">{formatNumber(row.total_impressions)}</TableCell>
-                              <TableCell className="text-right">{formatNumber(row.total_clicks)}</TableCell>
-                              <TableCell className="text-right text-blue-600 font-medium">
-                                {formatPercentage(row.ctr)}
-                              </TableCell>
-                              <TableCell className="text-right font-semibold">
-                                {formatCurrency(row.total_spend)}
-                              </TableCell>
-                              <TableCell className="text-right">{formatCurrency(row.cpc)}</TableCell>
-                              <TableCell className="text-right">{formatCurrency(row.cpm)}</TableCell>
+                              {visibleCols.map((c) => (
+                                <TableCell key={c.key} className={cn('text-right whitespace-nowrap', c.cellClass?.(row))}>
+                                  {c.cell(row)}
+                                </TableCell>
+                              ))}
                             </TableRow>
                           ))
                         )}

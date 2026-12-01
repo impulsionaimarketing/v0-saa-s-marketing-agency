@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import type { FollowersSummary } from "@/lib/reports/followers"
+import { METRICS, addEvents } from "@/lib/ads/events"
 
 // Relatório de tráfego por cliente: resumo do período + comparativo com o período anterior.
 // Os números são congelados (snapshot) na geração, para o relatório enviado não mudar depois.
@@ -132,28 +133,15 @@ function summarize(rows: any[]) {
 
 const RESULT_LABEL: Record<string, string> = { Mensagem: "conversas", Venda: "compras", Lead: "leads", Alcance: "alcance" }
 
-// Eventos que a Meta devolve em raw.actions. Cada evento tem apelidos (a Meta repete o mesmo evento
-// com nomes diferentes): vale o primeiro que existir, para não contar em dobro.
-const EVENTS: { key: string; label: string; aliases: string[] }[] = [
-  { key: "leads", label: "Leads", aliases: ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead"] },
-  { key: "messages", label: "Conversas iniciadas", aliases: ["onsite_conversion.messaging_conversation_started_7d"] },
-  { key: "purchases", label: "Compras", aliases: ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"] },
-  { key: "add_to_cart", label: "Adições ao carrinho", aliases: ["omni_add_to_cart", "add_to_cart", "offsite_conversion.fb_pixel_add_to_cart"] },
-  { key: "checkout", label: "Início de checkout", aliases: ["omni_initiated_checkout", "initiate_checkout", "offsite_conversion.fb_pixel_initiate_checkout"] },
-  { key: "page_views", label: "Visualizações da página", aliases: ["omni_landing_page_view", "landing_page_view"] },
-]
+// Eventos de conversão do catálogo compartilhado (lib/ads/events.ts): o relatório mostra só esses;
+// engajamento e vídeo ficam na aba Tráfego.
+const EVENTS = METRICS.filter((m) => m.group === 'conversao')
 // O evento que já é o "resultado" principal do cliente não se repete na lista
 const MAIN_EVENT: Record<string, string> = { Mensagem: "messages", Venda: "purchases", Lead: "leads" }
 
 function sumEvents(rows: any[]): Record<string, number> {
   const out: Record<string, number> = {}
-  for (const r of rows) {
-    const actions: any[] = (r.raw && r.raw.actions) || []
-    for (const e of EVENTS) {
-      const found = e.aliases.map((a) => actions.find((x) => x.action_type === a)).find(Boolean)
-      if (found) out[e.key] = (out[e.key] || 0) + (Number(found.value) || 0)
-    }
-  }
+  for (const r of rows) addEvents(out, r)
   return out
 }
 
