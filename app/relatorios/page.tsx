@@ -207,7 +207,7 @@ export default function RelatoriosPage() {
                     className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
                   >
                     <Checkbox checked={allSelected} aria-label="Selecionar todos os rascunhos" />
-                    {allSelected ? 'Desmarcar todos' : `Selecionar os ${selectable.length} rascunhos prontos para enviar`}
+                    {allSelected ? 'Desmarcar todos' : selectable.length === 1 ? 'Selecionar o rascunho pronto para enviar' : `Selecionar os ${selectable.length} rascunhos prontos para enviar`}
                   </button>
                 )}
                 <div className="grid gap-2 sm:grid-cols-2">

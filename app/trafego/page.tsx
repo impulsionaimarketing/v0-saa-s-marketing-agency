@@ -189,6 +189,7 @@ export default function TrafegoPage() {
     return data.reduce(
       (acc, item) => ({
         spend: acc.spend + (item.total_spend || 0),
+        spendWithResults: acc.spendWithResults + ((item.total_results || 0) > 0 ? item.total_spend || 0 : 0),
         impressions: acc.impressions + (item.total_impressions || 0),
         clicks: acc.clicks + (item.total_clicks || 0),
         results: acc.results + (item.total_results || 0),
@@ -197,7 +198,7 @@ export default function TrafegoPage() {
           acc.byType,
         ),
       }),
-      { spend: 0, impressions: 0, clicks: 0, results: 0, byType: {} as Record<string, number> }
+      { spend: 0, spendWithResults: 0, impressions: 0, clicks: 0, results: 0, byType: {} as Record<string, number> }
     )
   }
 
@@ -270,8 +271,11 @@ export default function TrafegoPage() {
     return new Intl.NumberFormat('pt-BR').format(Math.round(value))
   }
 
+  const SINGULAR: Record<string, string> = { conversas: 'conversa', compras: 'compra', leads: 'lead', conversoes: 'conversão', resultados: 'resultado' }
+  const singular = (t: string) => SINGULAR[t] || t
+
   const formatPercentage = (value: number) => {
-    return value.toFixed(2) + '%'
+    return value.toFixed(2).replace('.', ',') + '%'
   }
 
   // Get current data to display
@@ -495,7 +499,7 @@ export default function TrafegoPage() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       {Object.keys(totals.byType).length > 1
                         ? (Object.entries(totals.byType) as [string, number][]).map(([t, n]) => `${formatNumber(n)} ${t}`).join(' · ')
-                        : `${formatCurrency(totals.spend / totals.results)} por ${Object.keys(totals.byType)[0] || 'resultado'}`}
+                        : `${formatCurrency(totals.spendWithResults / totals.results)} por ${singular(Object.keys(totals.byType)[0] || 'resultado')}`}
                     </p>
                   )}
                 </CardContent>

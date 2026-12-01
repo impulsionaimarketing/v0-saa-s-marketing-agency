@@ -18,7 +18,7 @@ type Metric = {
   upIsGood: boolean | null
 }
 
-function metricsFor(snapshot: ReportSnapshot): { main: Metric[]; extra: Metric[] } {
+export function metricsFor(snapshot: ReportSnapshot): { main: Metric[]; extra: Metric[] } {
   const isSale = snapshot.campaign_type === 'Venda'
   const main: Metric[] = [
     { key: 'spend', label: 'Investimento', format: brl, upIsGood: null },
@@ -70,13 +70,17 @@ function Delta({ current, previous, upIsGood }: { current: number; previous: num
 }
 
 export function ReportView({ title, snapshot }: { title: string; snapshot: ReportSnapshot }) {
-  const { main, extra } = metricsFor(snapshot)
+  const hidden = new Set(snapshot.hidden || [])
+  const all = metricsFor(snapshot)
+  const main = all.main.filter((m) => !hidden.has(`m:${m.key}`))
+  const extra = all.extra.filter((m) => !hidden.has(`m:${m.key}`))
+  const events = (snapshot.events || []).filter((e) => !hidden.has(`e:${e.key}`))
   const cur = snapshot.total.current
   const prev = snapshot.total.previous
   const hasData = cur.spend > 0 || cur.impressions > 0
   const days = Math.round((Date.parse(snapshot.period.end) - Date.parse(snapshot.period.start)) / 86400000) + 1
   const isWeekly = days === 7
-  const instagram = snapshot.instagram || []
+  const instagram = hidden.has('s:instagram') ? [] : snapshot.instagram || []
 
   return (
     <article className="mx-auto w-full max-w-3xl bg-white p-5 text-neutral-900 sm:rounded-xl sm:p-10 sm:shadow-lg print:max-w-none print:p-0 print:shadow-none">
@@ -128,6 +132,7 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
         </p>
       ) : (
         <>
+          {main.length > 0 && (
           <section className="mt-6">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">Resumo do período</h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -149,13 +154,16 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
               ))}
             </div>
           </section>
+          )}
 
+          {extra.length > 0 && (
           <section className="mt-6">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">Detalhes</h2>
             <ComparisonTable metrics={extra} current={cur} previous={prev} />
           </section>
+          )}
 
-          {(snapshot.events || []).length > 0 && (
+          {events.length > 0 && (
             <section className="mt-6 break-inside-avoid">
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">Outros eventos</h2>
               <div className="overflow-hidden rounded-lg border border-neutral-200">
@@ -170,7 +178,7 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
                     </tr>
                   </thead>
                   <tbody>
-                    {(snapshot.events || []).map((e) => (
+                    {events.map((e) => (
                       <tr key={e.key} className="border-t border-neutral-100">
                         <td className="px-3 py-2">{e.label}</td>
                         <td className="px-3 py-2 text-right font-medium">{num(e.current)}</td>
@@ -185,7 +193,7 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
             </section>
           )}
 
-          {snapshot.platforms.length > 1 &&
+          {snapshot.platforms.length > 1 && !hidden.has('s:platforms') &&
             snapshot.platforms.map((p) => (
               <section key={p.platform} className="mt-6 break-inside-avoid">
                 <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">

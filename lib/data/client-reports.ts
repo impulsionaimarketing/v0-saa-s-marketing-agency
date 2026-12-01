@@ -42,6 +42,7 @@ export interface ReportSnapshot {
   previous_period: { start: string; end: string }
   total: { current: ReportTotals; previous: ReportTotals }
   platforms: PlatformSummary[]
+  hidden?: string[]                    // itens que o cliente NÃO vê (m:métrica, e:evento, s:seção)
   events?: ReportEvent[]               // outros eventos da semana (leads, compras, conversas, carrinho...)
   instagram?: FollowersSummary[]      // seguidores (só contas com leitura no período)
   generated_at: string
@@ -281,6 +282,21 @@ export async function getClientReportByToken(token: string): Promise<ClientRepor
       .eq("id", data.id)
   }
   return { ...(data as ClientReport), client_name: (data as any).snapshot?.client_name }
+}
+
+// Escolhe o que aparece no relatório do cliente. Só enquanto for rascunho: depois de enviado fica como o cliente viu.
+export async function setReportHidden(id: string, hidden: string[]): Promise<void> {
+  const clean = Array.from(new Set(hidden.filter((k) => /^[a-z]:[A-Za-z0-9_.@-]{1,60}$/.test(k)))).slice(0, 80)
+  const supabase = await createClient()
+  const { data, error } = await supabase.from("client_reports").select("status, snapshot").eq("id", id).maybeSingle()
+  if (error || !data) throw new Error("Relatório não encontrado")
+  if (data.status !== "rascunho") throw new Error("Este relatório já foi enviado e não pode mais ser alterado")
+  const { error: updateError } = await supabase
+    .from("client_reports")
+    .update({ snapshot: { ...data.snapshot, hidden: clean } })
+    .eq("id", id)
+    .eq("status", "rascunho")
+  if (updateError) throw new Error(updateError.message)
 }
 
 export async function markReportSent(id: string): Promise<void> {
