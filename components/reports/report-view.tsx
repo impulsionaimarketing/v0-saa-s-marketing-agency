@@ -29,11 +29,11 @@ function metricsFor(snapshot: ReportSnapshot): { main: Metric[]; extra: Metric[]
           { key: 'conversion_value', label: 'Faturamento', format: brl, upIsGood: true } as Metric,
           { key: 'roas', label: 'ROAS', format: ratio, upIsGood: true } as Metric,
         ]
-      : [{ key: 'reach', label: 'Alcance', format: num, upIsGood: true } as Metric]),
+      : [{ key: 'impressions', label: 'Impressões', format: num, upIsGood: true } as Metric]),
   ]
   const extra: Metric[] = [
-    { key: 'impressions', label: 'Impressões', format: num, upIsGood: true },
-    { key: 'clicks', label: 'Cliques', format: num, upIsGood: true },
+    ...(isSale ? [{ key: 'impressions', label: 'Impressões', format: num, upIsGood: true } as Metric] : []),
+    { key: 'clicks', label: 'Cliques no link', format: num, upIsGood: true },
     { key: 'ctr', label: 'CTR', format: pct, upIsGood: true },
     { key: 'cpc', label: 'CPC', format: brl, upIsGood: false },
     { key: 'cpm', label: 'CPM', format: brl, upIsGood: null },
@@ -74,11 +74,16 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
   const cur = snapshot.total.current
   const prev = snapshot.total.previous
   const hasData = cur.spend > 0 || cur.impressions > 0
+  const days = Math.round((Date.parse(snapshot.period.end) - Date.parse(snapshot.period.start)) / 86400000) + 1
+  const isWeekly = days === 7
+  const instagram = snapshot.instagram || []
 
   return (
     <article className="mx-auto w-full max-w-3xl bg-white p-5 text-neutral-900 sm:rounded-xl sm:p-10 sm:shadow-lg print:max-w-none print:p-0 print:shadow-none">
       <header className="border-b border-neutral-200 pb-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Relatório de tráfego pago</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+          {isWeekly ? 'Relatório semanal' : 'Relatório de tráfego pago'}
+        </p>
         <h1 className="mt-1 text-2xl font-bold leading-tight sm:text-3xl">{snapshot.client_name}</h1>
         <p className="mt-1 text-sm text-neutral-600">
           {fmtDate(snapshot.period.start)} a {fmtDate(snapshot.period.end)}
@@ -88,6 +93,34 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
         </p>
         <p className="sr-only">{title}</p>
       </header>
+
+      {instagram.length > 0 && (
+        <section className="mt-6 break-inside-avoid">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">Instagram · seguidores</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {instagram.map((a) => {
+              const diff = a.previous == null ? null : a.followers - a.previous
+              return (
+                <div key={a.username} className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+                  <p className="text-xs text-neutral-500">@{a.username}</p>
+                  <p className="mt-1 text-xl font-bold sm:text-2xl">{num(a.followers)}</p>
+                  <p className="mt-1 text-xs">
+                    {diff == null ? (
+                      <span className="text-neutral-400">primeira leitura: a variação aparece no próximo relatório</span>
+                    ) : (
+                      <span className={cn('font-medium', diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-red-600' : 'text-neutral-500')}>
+                        {diff > 0 ? '+' : ''}{num(diff)} {Math.abs(diff) === 1 ? 'seguidor' : 'seguidores'}
+                        {a.previous! > 0 && ` (${diff > 0 ? '+' : ''}${((diff / a.previous!) * 100).toFixed(1).replace('.', ',')}%)`}
+                        <span className="font-normal text-neutral-400"> vs. {fmtDate(a.previous_date!)}</span>
+                      </span>
+                    )}
+                  </p>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {!hasData ? (
         <p className="py-12 text-center text-sm text-neutral-500">

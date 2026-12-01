@@ -1,6 +1,7 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import type { FollowersSummary } from "@/lib/reports/followers"
 
 // Relatório de tráfego por cliente: resumo do período + comparativo com o período anterior.
 // Os números são congelados (snapshot) na geração, para o relatório enviado não mudar depois.
@@ -33,6 +34,7 @@ export interface ReportSnapshot {
   previous_period: { start: string; end: string }
   total: { current: ReportTotals; previous: ReportTotals }
   platforms: PlatformSummary[]
+  instagram?: FollowersSummary[]      // seguidores (só contas com leitura no período)
   generated_at: string
 }
 
@@ -85,7 +87,7 @@ async function fetchRows(clientId: string, start: string, end: string) {
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabase
       .from("ads_insights_daily")
-      .select("platform, spend, impressions, clicks, reach, results, result_type, conversion_value")
+      .select("platform, spend, impressions, clicks, link_clicks, reach, results, result_type, conversion_value")
       .eq("client_id", clientId)
       .gte("report_date", start)
       .lte("report_date", end)
@@ -105,8 +107,8 @@ function summarize(rows: any[]) {
     for (const t of [total, p]) {
       t.spend += Number(r.spend) || 0
       t.impressions += Number(r.impressions) || 0
-      t.clicks += Number(r.clicks) || 0
-      t.reach += Number(r.reach) || 0
+      // Cliques no link (como no Gerenciador); sem esse dado usa todos os cliques. Alcance não é somado: não é aditivo.
+      t.clicks += Number(r.link_clicks ?? r.clicks) || 0
       t.results += Number(r.results) || 0
       t.conversion_value += Number(r.conversion_value) || 0
     }

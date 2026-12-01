@@ -70,13 +70,14 @@ export default function TrafegoPage() {
   const [adData, setAdData] = useState<AdMetrics[]>([])
 
   // Date range state - default to current month
-  const today = new Date()
-  const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
+  // Datas no fuso local (toISOString usa UTC e vira "amanhã" depois das 21h no Brasil)
+  const initialStart = new Date()
+  initialStart.setDate(initialStart.getDate() - 29)
   const [dateRange, setDateRange] = useState({
-    start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    end: new Date().toISOString().split('T')[0],
+    start: format(initialStart, 'yyyy-MM-dd'),
+    end: format(new Date(), 'yyyy-MM-dd'),
   })
-  const [startDate, setStartDate] = useState<Date>(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
+  const [startDate, setStartDate] = useState<Date>(initialStart)
   const [endDate, setEndDate] = useState<Date>(new Date())
   const [isUpdating, setIsUpdating] = useState(false)
   const [platform, setPlatform] = useState<PlatformFilter>('all')
@@ -95,11 +96,13 @@ export default function TrafegoPage() {
     setEndDate(end)
     setDateRange({ start: format(start, 'yyyy-MM-dd'), end: format(end, 'yyyy-MM-dd') })
   }
-  const [syncInfo, setSyncInfo] = useState<AdsSyncInfo>({ lastOkAt: null, errors: [] })
+  const [syncInfo, setSyncInfo] = useState<AdsSyncInfo>({ lastOkAt: null, lastRunAt: null, errors: [] })
 
   const handleUpdateData = async () => {
     setIsUpdating(true)
     try {
+      // Última execução registrada antes do clique: a nova só aparece quando o n8n termina
+      const before = (await getAdsSyncInfo()).lastRunAt
       // Chama a rota API interna que faz proxy para o n8n
       const response = await fetch('/api/update-meta-ads', {
         method: 'POST',
@@ -118,11 +121,21 @@ export default function TrafegoPage() {
       const data = await response.json()
 
       if (response.ok) {
-        toast.success('Solicitação de atualização enviada! Os dados serão atualizados em breve.')
-        // Recarrega os dados após 5 segundos
-        setTimeout(() => {
-          loadData()
-        }, 8000)
+        toast.info('Buscando dados no Meta e no Google... pode levar até 2 minutos.')
+        // Espera o n8n registrar a execução (ele grava o log no final) antes de recarregar
+        let finished = false
+        for (let i = 0; i < 40; i++) {
+          await new Promise((r) => setTimeout(r, 3000))
+          const info = await getAdsSyncInfo()
+          if (info.lastRunAt && info.lastRunAt !== before) {
+            finished = true
+            setSyncInfo(info)
+            break
+          }
+        }
+        loadData()
+        if (!finished) toast.warning('A atualização está demorando. Os dados aparecem quando terminar; recarregue em alguns minutos.')
+        else toast.success('Dados atualizados!')
       } else {
         toast.error(data.error || 'Erro ao solicitar atualização dos dados')
       }
@@ -178,10 +191,13 @@ export default function TrafegoPage() {
         spend: acc.spend + (item.total_spend || 0),
         impressions: acc.impressions + (item.total_impressions || 0),
         clicks: acc.clicks + (item.total_clicks || 0),
-        reach: acc.reach + (item.total_reach || 0),
         results: acc.results + (item.total_results || 0),
+        byType: Object.entries((item.results_by_type || {}) as Record<string, number>).reduce(
+          (t, [k, v]) => ({ ...t, [k]: (t[k] || 0) + v }),
+          acc.byType,
+        ),
       }),
-      { spend: 0, impressions: 0, clicks: 0, reach: 0, results: 0 }
+      { spend: 0, impressions: 0, clicks: 0, results: 0, byType: {} as Record<string, number> }
     )
   }
 
@@ -477,7 +493,9 @@ export default function TrafegoPage() {
                   </div>
                   {totals.results > 0 && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {formatCurrency(totals.spend / totals.results)} por resultado
+                      {Object.keys(totals.byType).length > 1
+                        ? (Object.entries(totals.byType) as [string, number][]).map(([t, n]) => `${formatNumber(n)} ${t}`).join(' · ')
+                        : `${formatCurrency(totals.spend / totals.results)} por ${Object.keys(totals.byType)[0] || 'resultado'}`}
                     </p>
                   )}
                 </CardContent>
@@ -485,12 +503,14 @@ export default function TrafegoPage() {
 
               <Card className="gap-1 py-3 bg-card border-border sm:gap-6 sm:py-6 [&:last-child:nth-child(odd)]:col-span-2 sm:[&:last-child:nth-child(odd)]:col-span-1">
                 <CardHeader className="p-3 pb-1 sm:p-6 sm:pb-2">
-                  <CardTitle className="text-xs font-medium text-muted-foreground sm:text-sm">Alcance Total</CardTitle>
+                  <CardTitle className="text-xs font-medium text-muted-foreground sm:text-sm">CTR (link)</CardTitle>
                 </CardHeader>
                 <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
                   <div className="flex items-center gap-2">
                     <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-lg font-bold sm:text-2xl">{formatNumber(totals.reach)}</span>
+                    <span className="text-lg font-bold sm:text-2xl">
+                      {formatPercentage(totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0)}
+                    </span>
                   </div>
                 </CardContent>
               </Card>
@@ -509,7 +529,7 @@ export default function TrafegoPage() {
 
               <Card className="gap-1 py-3 bg-card border-border sm:gap-6 sm:py-6 [&:last-child:nth-child(odd)]:col-span-2 sm:[&:last-child:nth-child(odd)]:col-span-1">
                 <CardHeader className="p-3 pb-1 sm:p-6 sm:pb-2">
-                  <CardTitle className="text-xs font-medium text-muted-foreground sm:text-sm">Cliques Totais</CardTitle>
+                  <CardTitle className="text-xs font-medium text-muted-foreground sm:text-sm">Cliques no Link</CardTitle>
                 </CardHeader>
                 <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
                   <div className="flex items-center gap-2">
@@ -666,9 +686,8 @@ export default function TrafegoPage() {
                           )}
                           <TableHead className="text-right">Resultados</TableHead>
                           <TableHead className="text-right">Custo/result.</TableHead>
-                          <TableHead className="text-right">Alcance</TableHead>
                           <TableHead className="text-right">Impressões</TableHead>
-                          <TableHead className="text-right">Cliques</TableHead>
+                          <TableHead className="text-right">Cliques (link)</TableHead>
                           <TableHead className="text-right">CTR</TableHead>
                           <TableHead className="text-right">Investimento</TableHead>
                           <TableHead className="text-right">CPC</TableHead>
@@ -679,7 +698,7 @@ export default function TrafegoPage() {
                         {currentData.length === 0 ? (
                           <TableRow>
                             <TableCell
-                              colSpan={level === 'campaign' ? 13 : 10}
+                              colSpan={level === 'campaign' ? 12 : 9}
                               className="text-center py-8 text-muted-foreground"
                             >
                               Nenhum dado disponível para o período selecionado
@@ -740,7 +759,6 @@ export default function TrafegoPage() {
                               <TableCell className={cn('text-right font-medium', cprColor(row.cost_per_result))}>
                                 {row.cost_per_result > 0 ? formatCurrency(row.cost_per_result) : '-'}
                               </TableCell>
-                              <TableCell className="text-right">{row.total_reach > 0 ? formatNumber(row.total_reach) : '-'}</TableCell>
                               <TableCell className="text-right">{formatNumber(row.total_impressions)}</TableCell>
                               <TableCell className="text-right">{formatNumber(row.total_clicks)}</TableCell>
                               <TableCell className="text-right text-blue-600 font-medium">

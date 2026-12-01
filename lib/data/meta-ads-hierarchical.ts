@@ -13,8 +13,9 @@ interface BaseMetrics {
   total_spend: number
   total_impressions: number
   total_clicks: number
-  total_reach: number
   total_results: number
+  // Resultados separados por tipo (conversas, compras, conversões...): somar tipos diferentes engana
+  results_by_type: Record<string, number>
   total_conversion_value: number
   result_type: string | null
   ctr: number
@@ -48,12 +49,13 @@ export interface AdMetrics extends BaseMetrics {
 
 export interface AdsSyncInfo {
   lastOkAt: string | null
+  lastRunAt: string | null
   errors: { platform: string; client_name: string | null; error: string | null }[]
 }
 
 const COLUMNS =
   'platform, client_id, client_name, report_date, campaign_id, campaign_name, campaign_objective, campaign_status, ' +
-  'adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, reach, results, result_type, conversion_value'
+  'adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, link_clicks, results, result_type, conversion_value'
 
 // O Supabase devolve no máximo 1000 linhas por consulta: lê em páginas
 async function fetchAll(
@@ -77,8 +79,8 @@ async function fetchAll(
 
 function emptyMetrics(): BaseMetrics {
   return {
-    total_spend: 0, total_impressions: 0, total_clicks: 0, total_reach: 0,
-    total_results: 0, total_conversion_value: 0, result_type: null,
+    total_spend: 0, total_impressions: 0, total_clicks: 0,
+    total_results: 0, results_by_type: {}, total_conversion_value: 0, result_type: null,
     ctr: 0, cpc: 0, cpm: 0, cost_per_result: 0,
   }
 }
@@ -86,9 +88,15 @@ function emptyMetrics(): BaseMetrics {
 function accumulate(m: BaseMetrics, row: any) {
   m.total_spend += Number(row.spend) || 0
   m.total_impressions += Number(row.impressions) || 0
-  m.total_clicks += Number(row.clicks) || 0
-  m.total_reach += Number(row.reach) || 0
-  m.total_results += Number(row.results) || 0
+  // Cliques no link (como no Gerenciador de Anúncios); sem esse dado (Google, histórico antigo) usa todos os cliques.
+  // Alcance não entra: não pode ser somado entre anúncios e dias (a mesma pessoa contaria várias vezes).
+  m.total_clicks += Number(row.link_clicks ?? row.clicks) || 0
+  const res = Number(row.results) || 0
+  m.total_results += res
+  if (res > 0) {
+    const t = row.result_type || 'resultados'
+    m.results_by_type[t] = (m.results_by_type[t] || 0) + res
+  }
   m.total_conversion_value += Number(row.conversion_value) || 0
   // Tipo de resultado: o primeiro que aparecer (mistura de tipos fica como "resultados")
   if (row.result_type) {
@@ -221,7 +229,7 @@ export async function getAdsSyncInfo(): Promise<AdsSyncInfo> {
       .select('started_at, platform, client_name, status, error')
       .order('started_at', { ascending: false })
       .limit(40)
-    if (error || !data) return { lastOkAt: null, errors: [] }
+    if (error || !data) return { lastOkAt: null, lastRunAt: null, errors: [] }
 
     const lastOk = data.find((r: any) => r.status === 'ok')
     // Só vale o resultado mais recente de cada cliente × plataforma: um erro antigo
@@ -234,9 +242,9 @@ export async function getAdsSyncInfo(): Promise<AdsSyncInfo> {
       seen.add(key)
       if (r.status === 'erro') errors.push({ platform: r.platform, client_name: r.client_name, error: r.error })
     }
-    return { lastOkAt: lastOk?.started_at ?? null, errors }
+    return { lastOkAt: lastOk?.started_at ?? null, lastRunAt: (data as any[])[0]?.started_at ?? null, errors }
   } catch (error) {
     console.error('[v0] Error fetching ads sync info:', error)
-    return { lastOkAt: null, errors: [] }
+    return { lastOkAt: null, lastRunAt: null, errors: [] }
   }
 }

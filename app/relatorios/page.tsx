@@ -27,10 +27,16 @@ const STATUS_STYLE = {
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const fmtBR = (v: string) => v.split('-').reverse().join('/')
 
-type Preset = 'anterior' | 'este' | 'custom'
+type Preset = 'semana' | 'anterior' | 'este' | 'custom'
 
 function presetRange(preset: Preset): { start: string; end: string } {
   const now = new Date()
+  if (preset === 'semana') {
+    // Última semana fechada: segunda a domingo
+    const dow = (now.getDay() + 6) % 7
+    const monday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - dow - 7))
+    return { start: iso(monday), end: iso(new Date(monday.getTime() + 6 * 86400000)) }
+  }
   if (preset === 'anterior') {
     return { start: iso(new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1))), end: iso(new Date(Date.UTC(now.getFullYear(), now.getMonth(), 0))) }
   }
@@ -50,8 +56,8 @@ export default function RelatoriosPage() {
 
   const [open, setOpen] = useState(false)
   const [clientId, setClientId] = useState('')
-  const [preset, setPreset] = useState<Preset>('anterior')
-  const [range, setRange] = useState(() => presetRange('anterior'))
+  const [preset, setPreset] = useState<Preset>('semana')
+  const [range, setRange] = useState(() => presetRange('semana'))
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -185,6 +191,7 @@ export default function RelatoriosPage() {
                 <Label>Período</Label>
                 <div className="flex flex-wrap gap-2">
                   {([
+                    { value: 'semana', label: 'Semana passada' },
                     { value: 'anterior', label: 'Mês anterior' },
                     { value: 'este', label: 'Este mês' },
                     { value: 'custom', label: 'Personalizado' },

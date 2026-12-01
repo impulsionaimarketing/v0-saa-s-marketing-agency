@@ -1,0 +1,414 @@
+{
+  "name": "Relatório semanal + seguidores do Instagram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "f806d628-abae-4321-bfb3-c6c592eaf5ed",
+      "name": "Segunda 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3fff3f5c-292f-4137-82bf-559a1e5d44e6",
+              "name": "siteUrl",
+              "value": "https://dashboard.impulsionaimarketing.com.br",
+              "type": "string"
+            },
+            {
+              "id": "6dce012b-97ea-403b-8ded-0aea1c354c59",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            },
+            {
+              "id": "d5624dd4-cb3b-40c3-9ec2-c874b0c5a3da",
+              "name": "supabaseUrl",
+              "value": "https://supabase.impulsionaimarketing.com.br",
+              "type": "string"
+            },
+            {
+              "id": "d95e94fb-1bea-4a9b-893b-d98ecb18d72c",
+              "name": "supabaseKey",
+              "value": "COLE_AQUI_A_SERVICE_ROLE_KEY_DO_SUPABASE",
+              "type": "string"
+            },
+            {
+              "id": "d3171567-b748-4da3-b168-2326af7d8f98",
+              "name": "metaApiVersion",
+              "value": "v21.0",
+              "type": "string"
+            },
+            {
+              "id": "a7971a86-3de6-4fbc-9ab9-212c090c844f",
+              "name": "evolutionUrl",
+              "value": "https://evolutionapi.impulsionaimarketing.com.br",
+              "type": "string"
+            },
+            {
+              "id": "95c9530f-ef16-4bd0-8479-802e989beef5",
+              "name": "evolutionKey",
+              "value": "COLE_AQUI_A_APIKEY_DA_EVOLUTION",
+              "type": "string"
+            },
+            {
+              "id": "3addf406-2751-4bfe-88ba-fe42f7e44f0c",
+              "name": "evolutionInstance",
+              "value": "impulsionai-marketing-09r2",
+              "type": "string"
+            },
+            {
+              "id": "f4d7e330-43c2-420c-8e8e-c711ef2747d8",
+              "name": "notifyNumber",
+              "value": "COLE_AQUI_SEU_WHATSAPP_COM_55_E_DDD_SEM_TRACOS",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1f9a741a-4aa3-4700-9440-99616aa2528e",
+      "name": "Config relatório",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config relatório').first().json.supabaseUrl }}/rest/v1/clients",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,name,instagram_accounts"
+            },
+            {
+              "name": "contract_status",
+              "value": "eq.Ativo"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Config relatório').first().json.supabaseKey }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config relatório').first().json.supabaseKey }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0db0d584-4969-4914-a27f-7690a024cc16",
+      "name": "Buscar clientes ativos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Semana que fechou (segunda a domingo, fuso da Bahia) + uma consulta por conta de Instagram cadastrada\nconst DAY = 86400000;\nconst today = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' }).format(new Date()) + 'T00:00:00Z');\nconst dow = (today.getUTCDay() + 6) % 7;                       // segunda = 0\nconst monday = new Date(today.getTime() - dow * DAY);\nconst since = new Date(monday.getTime() - 7 * DAY).toISOString().slice(0, 10);   // segunda passada\nconst until = new Date(monday.getTime()).toISOString().slice(0, 10);             // esta segunda (o dia final é exclusivo)\nconst out = [];\nfor (const item of $input.all()) {\n  const c = item.json;\n  if (!c || !c.id) continue;\n  for (const a of (c.instagram_accounts || [])) {\n    const id = String((a && a.account_id) || '').replace(/\\D/g, '');\n    if (id) out.push({ json: { client_id: c.id, client_name: c.name, account_id: id, username: a.username || null, since, until } });\n  }\n}\n// Sem nenhuma conta cadastrada, ainda assim segue para gerar os relatórios de anúncios\nreturn out.length ? out : [{ json: { skip: true } }];"
+      },
+      "id": "6243b34b-f48e-4f9a-bf0d-ba4516dba999",
+      "name": "Listar contas do Instagram",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config relatório').first().json.metaApiVersion }}/{{ $json.account_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "username,followers_count"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b37a66e0-a169-418e-a13b-fd74f555d7f1",
+      "name": "Instagram seguidores atuais",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config relatório').first().json.metaApiVersion }}/{{ $('Listar contas do Instagram').item.json.account_id }}/insights",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "metric",
+              "value": "follower_count"
+            },
+            {
+              "name": "period",
+              "value": "day"
+            },
+            {
+              "name": "since",
+              "value": "={{ $('Listar contas do Instagram').item.json.since }}"
+            },
+            {
+              "name": "until",
+              "value": "={{ $('Listar contas do Instagram').item.json.until }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8142307d-0173-484a-a6f2-06f922ec8d5e",
+      "name": "Instagram ganho da semana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Uma linha por conta: seguidores atuais + saldo de seguidores da semana (soma dos dias)\nconst ctxAll = $('Listar contas do Instagram').all();\nconst nowAll = $('Instagram seguidores atuais').all();\nconst instagram = [];\nconst problems = [];\n$input.all().forEach((it, i) => {\n  const ctx = (ctxAll[i] && ctxAll[i].json) || {};\n  if (ctx.skip) return;\n  const now = (nowAll[i] && nowAll[i].json) || {};\n  const ins = it.json || {};\n  if (now.error || now.followers_count === undefined) {\n    problems.push((ctx.username || ctx.account_id) + ': não consegui ler os seguidores');\n    return;\n  }\n  const values = (((ins.data || [])[0] || {}).values) || [];\n  if (ins.error || !values.length) problems.push((ctx.username || ctx.account_id) + ': sem o ganho diário da semana');\n  const gained = values.reduce((s, v) => s + (Number(v.value) || 0), 0);\n  instagram.push({\n    client_id: ctx.client_id,\n    username: now.username || ctx.username || ctx.account_id,\n    followers: Number(now.followers_count),\n    gained: (ins.error || !values.length) ? 0 : gained,\n    has_gain: !(ins.error || !values.length),\n  });\n});\n// Sem o ganho da semana, a variação ficaria 0 e enganaria: nesse caso a conta não entra no relatório\nreturn [{ json: { instagram: instagram.filter((a) => a.has_gain), problems } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "62b794d5-a327-4a86-8649-b5a7ee4c0b22",
+      "name": "Juntar seguidores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config relatório').first().json.siteUrl }}/api/reports/weekly",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cron-secret",
+              "value": "={{ $('Config relatório').first().json.cronSecret }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ instagram: $json.instagram }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "18858e56-607c-490a-92f5-1f71ad02ca25",
+      "name": "Gerar relatórios da semana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $json || {};\nconst problems = ($('Juntar seguidores').first().json.problems) || [];\nconst br = (v) => String(v).split('-').reverse().slice(0, 2).join('/');\nconst site = $('Config relatório').first().json.siteUrl;\nlet text;\nif (j.error || !j.created) {\n  const msg = typeof j.error === 'string' ? j.error : JSON.stringify(j.error || j).slice(0, 300);\n  text = '⚠️ *Relatórios semanais*: não consegui gerar.\\n' + msg;\n} else if (j.created.length === 0) {\n  text = '📊 Relatórios semanais (' + br(j.period.start) + ' a ' + br(j.period.end) + '): nenhum relatório novo.';\n} else {\n  text = '📊 *Relatórios semanais prontos* (' + br(j.period.start) + ' a ' + br(j.period.end) + ')\\n'\n    + 'Estão como rascunho. Revise e depois copie o link para o cliente:\\n\\n'\n    + j.created.map((r) => '• *' + r.client_name + '*\\n' + r.edit_link).join('\\n\\n')\n    + '\\n\\nTodos: ' + site + '/relatorios';\n}\nif (problems.length) text += '\\n\\n⚠️ Instagram: ' + problems.join('; ');\nreturn [{ json: { text } }];"
+      },
+      "id": "fe3d87c0-a210-4d73-86da-fea1a3568f72",
+      "name": "Montar aviso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config relatório').first().json.evolutionUrl }}/message/sendText/{{ $('Config relatório').first().json.evolutionInstance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Config relatório').first().json.evolutionKey }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Config relatório').first().json.notifyNumber, text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "b9d27b13-07d3-427a-9c75-ef1c04ca356a",
+      "name": "Avisar no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Segunda 08:00": {
+      "main": [
+        [
+          {
+            "node": "Config relatório",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config relatório": {
+      "main": [
+        [
+          {
+            "node": "Buscar clientes ativos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar clientes ativos": {
+      "main": [
+        [
+          {
+            "node": "Listar contas do Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar contas do Instagram": {
+      "main": [
+        [
+          {
+            "node": "Instagram seguidores atuais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram seguidores atuais": {
+      "main": [
+        [
+          {
+            "node": "Instagram ganho da semana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram ganho da semana": {
+      "main": [
+        [
+          {
+            "node": "Juntar seguidores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar seguidores": {
+      "main": [
+        [
+          {
+            "node": "Gerar relatórios da semana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar relatórios da semana": {
+      "main": [
+        [
+          {
+            "node": "Montar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar aviso": {
+      "main": [
+        [
+          {
+            "node": "Avisar no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia"
+  },
+  "active": false
+}

@@ -4,7 +4,7 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   // Rotas públicas que não requerem autenticação
-  const publicRoutes = ['/auth/login', '/auth/signup', '/sw.js', '/manifest.json']
+  const publicRoutes = ['/auth/login', '/auth/signup', '/sw.js', '/manifest.json', '/api/reports/weekly']
 
   // Rotas que começam com esses prefixos também são públicas
   const publicPrefixes = ['/aprovacao', '/relatorio/']
