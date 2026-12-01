@@ -27,6 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Plus, Loader2, Building2, MessageSquare, TrendingUp, Trash2, Smartphone, Instagram, Search } from 'lucide-react'
 import { CRM_SERVICES, type ClientService } from '@/lib/data/crm-config'
 import { lookupInstagramId, listConnectedInstagram, type ConnectedInstagram } from '@/lib/data/instagram-lookup'
+import { listMetaAdAccounts, type MetaAdAccount } from '@/lib/data/meta-ad-accounts'
 import { createClientRecord, updateClient, type Client, type WhatsAppInstance, type InstagramAccount } from '@/lib/data/clients'
 
 interface ClientFormDialogProps {
@@ -163,6 +164,74 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
     business_manager_id: client?.business_manager_id || '',
     google_ads_id: client?.google_ads_id || '',
   })
+
+  // Contas de anúncios que o nosso acesso enxerga: sugestão enquanto digita o nome ou o ID
+  const [adAccounts, setAdAccounts] = useState<MetaAdAccount[]>([])
+  const [adState, setAdState] = useState<'idle' | 'loading' | 'ok' | 'erro'>('idle')
+  const [adField, setAdField] = useState<'name' | 'id' | null>(null)
+
+  const loadAdAccounts = async () => {
+    if (adState === 'loading' || adState === 'ok') return
+    setAdState('loading')
+    const r = await listMetaAdAccounts()
+    setAdAccounts(r.accounts)
+    setAdState(r.ok ? 'ok' : 'erro')
+  }
+
+  const adQuery = (adField === 'id' ? formData.ad_account_id : formData.ad_account_name)
+    .replace(/^act_/i, '')
+    .trim()
+    .toLowerCase()
+  const adSuggestions = adAccounts
+    .filter((a) => !adQuery || [a.name, a.account_id, a.business_name, a.business_id].some((t) => (t || '').toLowerCase().includes(adQuery)))
+    .slice(0, 8)
+
+  // Preenche nome, ID da conta e Business de uma vez
+  const pickAdAccount = (a: MetaAdAccount) => {
+    setFormData((prev) => ({
+      ...prev,
+      ad_account_name: a.name || prev.ad_account_name,
+      ad_account_id: a.account_id,
+      business_manager_id: a.business_id || prev.business_manager_id,
+    }))
+    setAdField(null)
+  }
+
+  const renderAdSuggestions = (field: 'name' | 'id') =>
+    adField === field && (
+      <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md sm:min-w-[22rem]">
+        {adState === 'loading' && (
+          <p className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" /> Carregando contas de anúncios...
+          </p>
+        )}
+        {adState === 'erro' && (
+          <p className="px-2 py-2 text-xs text-muted-foreground">Não consegui listar as contas. Digite o ID manualmente.</p>
+        )}
+        {adState === 'ok' && adSuggestions.length === 0 && (
+          <p className="px-2 py-2 text-xs text-muted-foreground">Nenhuma conta parecida na lista do seu acesso.</p>
+        )}
+        {adSuggestions.length > 0 && (
+          <p className="px-2 pb-1 pt-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">Contas de anúncios do seu acesso</p>
+        )}
+        {adSuggestions.map((a) => (
+          <button
+            key={a.account_id}
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => pickAdAccount(a)}
+            className="flex w-full flex-col rounded-sm px-2 py-1.5 text-left hover:bg-accent"
+          >
+            <span className="text-sm font-medium">{a.name || a.account_id}</span>
+            <span className="text-xs text-muted-foreground">
+              {a.account_id}
+              {a.business_name && ` · ${a.business_name}`}
+              {a.status && !a.active && <span className="text-destructive"> · {a.status}</span>}
+            </span>
+          </button>
+        ))}
+      </div>
+    )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -702,24 +771,48 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="ad_account_name">Nome da Conta de Anúncios</Label>
-                      <Input
-                        id="ad_account_name"
-                        value={formData.ad_account_name}
-                        onChange={(e) => setFormData(prev => ({ ...prev, ad_account_name: e.target.value }))}
-                        placeholder="Nome da conta"
-                        className="bg-secondary border-border"
-                      />
+                      <div className="relative">
+                        <Input
+                          id="ad_account_name"
+                          autoComplete="off"
+                          value={formData.ad_account_name}
+                          onFocus={() => {
+                            setAdField('name')
+                            loadAdAccounts()
+                          }}
+                          onBlur={() => setTimeout(() => setAdField(null), 150)}
+                          onChange={(e) => {
+                            setFormData(prev => ({ ...prev, ad_account_name: e.target.value }))
+                            setAdField('name')
+                          }}
+                          placeholder="Digite para buscar nas suas contas"
+                          className="bg-secondary border-border"
+                        />
+                        {renderAdSuggestions('name')}
+                      </div>
                     </div>
 
                     <div className="grid gap-2">
                       <Label htmlFor="ad_account_id">ID da Conta de Anúncios</Label>
-                      <Input
-                        id="ad_account_id"
-                        value={formData.ad_account_id}
-                        onChange={(e) => setFormData(prev => ({ ...prev, ad_account_id: e.target.value }))}
-                        placeholder="act_XXXXXXXXX"
-                        className="bg-secondary border-border"
-                      />
+                      <div className="relative">
+                        <Input
+                          id="ad_account_id"
+                          autoComplete="off"
+                          value={formData.ad_account_id}
+                          onFocus={() => {
+                            setAdField('id')
+                            loadAdAccounts()
+                          }}
+                          onBlur={() => setTimeout(() => setAdField(null), 150)}
+                          onChange={(e) => {
+                            setFormData(prev => ({ ...prev, ad_account_id: e.target.value }))
+                            setAdField('id')
+                          }}
+                          placeholder="act_XXXXXXXXX"
+                          className="bg-secondary border-border"
+                        />
+                        {renderAdSuggestions('id')}
+                      </div>
                     </div>
                   </div>
 

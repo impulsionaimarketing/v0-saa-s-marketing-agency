@@ -1,0 +1,264 @@
+{
+  "name": "Meta - listar contas de anúncio",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meta/contas-anuncio",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d93f6727-a81e-4b1a-9842-19c24e7a3b51",
+      "name": "Webhook contas de anúncio",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "97f988bf-9fe9-4522-9515-bba61e5f1751"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4e82cac6-71e1-4c31-a47b-f5d986b1af93",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            },
+            {
+              "id": "84e571e5-88a7-4a65-99a5-ca2ecb489be1",
+              "name": "metaApiVersion",
+              "value": "v21.0",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "55aa0567-5deb-47f1-b2dc-8984654b9e1e",
+      "name": "Config anúncios",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config anúncios').first().json;\nconst req = $('Webhook contas de anúncio').first().json;\nif (!cfg.cronSecret || (req.headers || {})['x-cron-secret'] !== cfg.cronSecret) return [{ json: { unauthorized: true } }];\nreturn [{ json: { ok: true } }];"
+      },
+      "id": "68b07825-2c9b-420a-a165-0ecdd98df4db",
+      "name": "Validar pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "429f6553-54ec-4e8c-acd9-a09ceb7874ef",
+              "leftValue": "={{ $json.unauthorized === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b01ffb30-9008-4cd9-91a3-1c91992e394c",
+      "name": "Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'não autorizado' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "221b59c4-1374-4caa-bff8-ed31deba9767",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config anúncios').first().json.metaApiVersion }}/me/adaccounts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "name,account_id,account_status,currency,business{id,name}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.paging && $response.body.paging.next ? $response.body.paging.next : '' }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.body.paging && $response.body.paging.next) }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        }
+      },
+      "id": "d71c40a8-3102-499e-8dc1-b7c814081368",
+      "name": "Listar contas de anúncio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Uma linha por conta de anúncios que o acesso enxerga, já com o business dono da conta\nconst STATUS = { 1: 'Ativa', 2: 'Desativada', 3: 'Pendência de pagamento', 7: 'Em análise', 8: 'Pagamento pendente',\n  9: 'Período de carência', 100: 'Análise pendente', 101: 'Encerrada', 201: 'Ativa', 202: 'Encerrada' };\nconst accounts = [];\nconst seen = new Set();\nlet partial = false;\nfor (const it of $input.all()) {\n  const j = it.json || {};\n  if (j.error) { partial = true; continue; }\n  for (const a of (j.data || [])) {\n    const id = String(a.account_id || '').replace(/\\D/g, '');\n    if (!id || seen.has(id)) continue;\n    seen.add(id);\n    accounts.push({\n      account_id: id,\n      name: a.name || null,\n      status: STATUS[a.account_status] || null,\n      active: a.account_status === 1 || a.account_status === 201,\n      currency: a.currency || null,\n      business_id: a.business && a.business.id ? String(a.business.id) : null,\n      business_name: a.business && a.business.name ? a.business.name : null,\n    });\n  }\n}\naccounts.sort((x, y) => String(x.name || '').localeCompare(String(y.name || '')));\nreturn [{ json: { accounts, partial } }];"
+      },
+      "id": "6065cf68-b509-4dae-b8d7-85aa9350918d",
+      "name": "Montar lista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "f8de6fd2-3208-4b95-8d08-15978fb27bdd",
+      "name": "Responder lista",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook contas de anúncio": {
+      "main": [
+        [
+          {
+            "node": "Config anúncios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config anúncios": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Responder 401",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Listar contas de anúncio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar contas de anúncio": {
+      "main": [
+        [
+          {
+            "node": "Montar lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar lista": {
+      "main": [
+        [
+          {
+            "node": "Responder lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
