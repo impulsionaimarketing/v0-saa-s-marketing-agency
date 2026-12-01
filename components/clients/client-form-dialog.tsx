@@ -26,7 +26,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Plus, Loader2, Building2, MessageSquare, TrendingUp, Trash2, Smartphone, Instagram, Search } from 'lucide-react'
 import { CRM_SERVICES, type ClientService } from '@/lib/data/crm-config'
-import { lookupInstagramId } from '@/lib/data/instagram-lookup'
+import { lookupInstagramId, listConnectedInstagram, type ConnectedInstagram } from '@/lib/data/instagram-lookup'
 import { createClientRecord, updateClient, type Client, type WhatsAppInstance, type InstagramAccount } from '@/lib/data/clients'
 
 interface ClientFormDialogProps {
@@ -56,6 +56,34 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
     account_id: '',
   })
   const [igLooking, setIgLooking] = useState(false)
+  // Contas de Instagram que o nosso acesso já enxerga: aparecem como sugestão enquanto digita
+  const [connected, setConnected] = useState<ConnectedInstagram[]>([])
+  const [connectedState, setConnectedState] = useState<'idle' | 'loading' | 'ok' | 'erro'>('idle')
+  const [showSuggestions, setShowSuggestions] = useState(false)
+
+  const loadConnected = async () => {
+    if (connectedState === 'loading' || connectedState === 'ok') return
+    setConnectedState('loading')
+    const r = await listConnectedInstagram()
+    setConnected(r.accounts)
+    setConnectedState(r.ok ? 'ok' : 'erro')
+  }
+
+  const suggestionQuery = newInstagram.username.replace(/^@/, '').trim().toLowerCase()
+  const suggestions = connected
+    .filter((a) => !instagramAccounts.some((x) => x.account_id === a.id))
+    .filter((a) =>
+      !suggestionQuery ||
+      [a.username, a.name, a.page].some((t) => (t || '').toLowerCase().includes(suggestionQuery)),
+    )
+    .slice(0, 8)
+
+  const pickSuggestion = (a: ConnectedInstagram) => {
+    setNewInstagram({ username: a.username || '', account_id: a.id })
+    setShowSuggestions(false)
+    const seguidores = a.followers != null ? ` · ${new Intl.NumberFormat('pt-BR').format(a.followers)} seguidores` : ''
+    setIgMessage({ ok: true, text: `Selecionado: ${a.name || a.username}${seguidores}. Confira se é o perfil certo.` })
+  }
   const [igMessage, setIgMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   // Busca o ID da conta profissional pelo @ e preenche o campo. Devolve o ID (ou null se não achou).
@@ -747,12 +775,20 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
                   <div className="grid gap-2">
                     <Label htmlFor="instagram_username">Username</Label>
                     <div className="flex gap-2">
+                      <div className="relative flex-1">
                       <Input
                         id="instagram_username"
+                        autoComplete="off"
                         value={newInstagram.username}
+                        onFocus={() => {
+                          setShowSuggestions(true)
+                          loadConnected()
+                        }}
+                        onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
                         onChange={(e) => {
-                          setNewInstagram(prev => ({ ...prev, username: e.target.value }))
+                          setNewInstagram(prev => ({ ...prev, username: e.target.value, account_id: '' }))
                           setIgMessage(null)
+                          setShowSuggestions(true)
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
@@ -763,6 +799,46 @@ export function ClientFormDialog({ client, onSuccess, trigger, open: openProp, o
                         placeholder="@usuario"
                         className="bg-secondary border-border"
                       />
+                      {showSuggestions && (
+                        <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
+                          {connectedState === 'loading' && (
+                            <p className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+                              <Loader2 className="h-3 w-3 animate-spin" /> Carregando contas conectadas...
+                            </p>
+                          )}
+                          {connectedState === 'erro' && (
+                            <p className="px-2 py-2 text-xs text-muted-foreground">
+                              Não consegui listar as contas conectadas. Use o botão Buscar ID.
+                            </p>
+                          )}
+                          {connectedState === 'ok' && suggestions.length === 0 && (
+                            <p className="px-2 py-2 text-xs text-muted-foreground">
+                              Nenhuma conta conectada parecida. Clique em Buscar ID para procurar no Instagram.
+                            </p>
+                          )}
+                          {suggestions.length > 0 && (
+                            <p className="px-2 pb-1 pt-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+                              Contas já conectadas
+                            </p>
+                          )}
+                          {suggestions.map((a) => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => pickSuggestion(a)}
+                              className="flex w-full flex-col rounded-sm px-2 py-1.5 text-left hover:bg-accent"
+                            >
+                              <span className="text-sm font-medium">@{a.username || a.id}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {a.page || a.name}
+                                {a.followers != null && ` · ${new Intl.NumberFormat('pt-BR').format(a.followers)} seguidores`}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      </div>
                       <Button
                         type="button"
                         variant="outline"

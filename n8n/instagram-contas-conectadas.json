@@ -1,0 +1,264 @@
+{
+  "name": "Instagram - listar contas conectadas",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "instagram/contas",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "70536bd4-9242-49d3-8a42-39ad94a2f0cf",
+      "name": "Webhook contas",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e965f7a4-f02f-47b2-8abf-9557767d9767"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f01ae620-d20a-4c3f-9400-167c046bfae5",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            },
+            {
+              "id": "22ef6fa3-1def-4a1d-93e6-533b1dbde74e",
+              "name": "metaApiVersion",
+              "value": "v21.0",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7af22f33-5bf5-4854-ba44-cadfd2976adb",
+      "name": "Config lista",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config lista').first().json;\nconst req = $('Webhook contas').first().json;\nif (!cfg.cronSecret || (req.headers || {})['x-cron-secret'] !== cfg.cronSecret) return [{ json: { unauthorized: true } }];\nreturn [{ json: { ok: true } }];"
+      },
+      "id": "b5eed434-e7bf-421d-841f-615885657c17",
+      "name": "Validar pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "29e22930-341a-4fe4-95e1-e78e76a7a686",
+              "leftValue": "={{ $json.unauthorized === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a82fc9c1-4a3a-4b6d-af8a-75f749630d60",
+      "name": "Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'não autorizado' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "700210d1-4b5a-484b-bf55-1aef9f88674d",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config lista').first().json.metaApiVersion }}/me/accounts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "name,instagram_business_account{id,username,name,followers_count}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.paging && $response.body.paging.next ? $response.body.paging.next : '' }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.body.paging && $response.body.paging.next) }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          }
+        }
+      },
+      "id": "1646a80d-6764-4260-a4ca-0bf702281853",
+      "name": "Listar páginas com Instagram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Uma linha por conta de Instagram ligada às páginas que o acesso enxerga\nconst accounts = [];\nconst seen = new Set();\nlet failed = false;\nfor (const it of $input.all()) {\n  const j = it.json || {};\n  if (j.error) { failed = true; continue; }\n  for (const p of (j.data || [])) {\n    const a = p.instagram_business_account;\n    if (!a || !a.id || seen.has(a.id)) continue;\n    seen.add(a.id);\n    accounts.push({ id: String(a.id), username: a.username || null, name: a.name || p.name || null, page: p.name || null,\n      followers: a.followers_count ?? null });\n  }\n}\naccounts.sort((x, y) => String(x.username || '').localeCompare(String(y.username || '')));\nreturn [{ json: { accounts, partial: failed } }];"
+      },
+      "id": "26e36a86-08c6-4ae6-a643-f7bd5769dc3f",
+      "name": "Montar lista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "2338c5ed-768c-476c-8e32-cd82fe9df997",
+      "name": "Responder lista",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook contas": {
+      "main": [
+        [
+          {
+            "node": "Config lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config lista": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Responder 401",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Listar páginas com Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar páginas com Instagram": {
+      "main": [
+        [
+          {
+            "node": "Montar lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar lista": {
+      "main": [
+        [
+          {
+            "node": "Responder lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
