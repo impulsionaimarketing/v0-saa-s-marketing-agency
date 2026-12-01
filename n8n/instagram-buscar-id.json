@@ -8,7 +8,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "c7d8b9fa-15ac-4d9f-adde-86a588512570",
+      "id": "e1d00223-be33-4fce-8fbb-c4e05e45ba18",
       "name": "Webhook buscar ID",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -16,26 +16,26 @@
         0,
         0
       ],
-      "webhookId": "f6d0122c-cb36-43d4-8ae9-e120ddfa2d43"
+      "webhookId": "7a6e5d8f-8453-4f0c-9e2d-42b1c1857759"
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
             {
-              "id": "c48dfc21-157b-465b-8dae-82ece4321e08",
+              "id": "d75cfc02-0b84-4638-9bbf-cce31310ac25",
               "name": "cronSecret",
               "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
               "type": "string"
             },
             {
-              "id": "4f7552eb-59e4-4e08-8aad-2ae8dca26dac",
+              "id": "a9d7e5f5-d933-47cf-934d-1dff5b04cd0d",
               "name": "metaApiVersion",
               "value": "v21.0",
               "type": "string"
             },
             {
-              "id": "6e4112d0-6cdc-442e-9496-37f0ed373cce",
+              "id": "177c8eea-37e6-4b15-97b2-b2ec470b1907",
               "name": "baseInstagramId",
               "value": "17841402377625339",
               "type": "string"
@@ -44,7 +44,7 @@
         },
         "options": {}
       },
-      "id": "a1969f65-a6c0-4d89-ac75-e3988474b95b",
+      "id": "7c26ea88-c6cc-43e0-9825-3e7493aea772",
       "name": "Config busca",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
@@ -57,7 +57,7 @@
       "parameters": {
         "jsCode": "const cfg = $('Config busca').first().json;\nconst req = $('Webhook buscar ID').first().json;\nif (!cfg.cronSecret || (req.headers || {})['x-cron-secret'] !== cfg.cronSecret) return [{ json: { unauthorized: true } }];\n// aceita @usuario, usuario ou link do perfil\nlet u = String((req.body || {}).username || '').trim().toLowerCase();\nu = u.replace(/^https?:\\/\\/(www\\.)?instagram\\.com\\//, '').split(/[/?#]/)[0].replace(/^@/, '');\nif (!/^[a-z0-9._]{1,30}$/.test(u)) return [{ json: { invalid: true } }];\nreturn [{ json: { username: u } }];"
       },
-      "id": "20ee65ce-b007-4a24-bad2-1761ad9dd380",
+      "id": "5ed10d4c-306d-41cf-9b57-a1cbcd3115f3",
       "name": "Validar pedido",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -77,7 +77,7 @@
           },
           "conditions": [
             {
-              "id": "8b4e7b7b-633e-4cfd-a991-d4073dfbe171",
+              "id": "9b400519-d0c4-44be-a3df-295295c63c6e",
               "leftValue": "={{ $json.unauthorized === true }}",
               "rightValue": true,
               "operator": {
@@ -90,7 +90,7 @@
         },
         "options": {}
       },
-      "id": "4db6bb6d-b630-489b-9599-dc9ca45967e3",
+      "id": "35e2959d-1528-490a-9b34-4ac7821ab8c2",
       "name": "Autorizado?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -107,7 +107,7 @@
           "responseCode": 401
         }
       },
-      "id": "ce0c7186-5440-4a24-83d8-07fb9d894131",
+      "id": "572493c0-4f8a-45ee-9da0-8a5c8997faf1",
       "name": "Responder 401",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -127,7 +127,7 @@
           },
           "conditions": [
             {
-              "id": "21a4cc0c-8b04-4b6a-aae0-975ef9121a7b",
+              "id": "03808b4f-8bdf-487d-b053-a6993b9ce8fd",
               "leftValue": "={{ $json.invalid === true }}",
               "rightValue": true,
               "operator": {
@@ -140,7 +140,7 @@
         },
         "options": {}
       },
-      "id": "734ab97f-0e99-45a7-97f4-49114f992290",
+      "id": "b883e686-a186-426b-b508-b32e02676db0",
       "name": "Usuário válido?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -155,7 +155,7 @@
         "responseBody": "={{ JSON.stringify({ found: false, error: 'Usuário inválido. Digite só o @ do perfil.' }) }}",
         "options": {}
       },
-      "id": "fb45f4a4-1ed1-4d06-a430-58bef869bb54",
+      "id": "5b4f1fa1-c46e-42cb-8e95-7d1080eb5cad",
       "name": "Responder inválido",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -167,7 +167,51 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://graph.facebook.com/{{ $('Config busca').first().json.metaApiVersion }}/{{ $('Config busca').first().json.baseInstagramId }}",
+        "url": "=https://graph.facebook.com/{{ $('Config busca').first().json.metaApiVersion }}/me/accounts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "name,instagram_business_account{id,username}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eea8c7d2-35e9-466d-8c3c-99f707ab3064",
+      "name": "Descobrir conta base",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// A Meta só deixa consultar um perfil a partir de uma conta de Instagram nossa.\n// Descobre essa conta sozinho (primeira página com Instagram ligado); se não conseguir, usa a do campo baseInstagramId.\nconst cfg = $('Config busca').first().json;\nconst username = $('Validar pedido').first().json.username;\nconst pages = ($json && $json.data) || [];\nconst withIg = pages.map((p) => p.instagram_business_account).filter((a) => a && a.id);\nconst base = (withIg[0] && withIg[0].id) || cfg.baseInstagramId;\nreturn [{ json: { username, base } }];"
+      },
+      "id": "c7dfb0ed-e02e-4b73-8ae9-f47224c5e652",
+      "name": "Escolher conta base",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $('Config busca').first().json.metaApiVersion }}/{{ $json.base }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "facebookGraphApi",
         "sendQuery": true,
@@ -181,12 +225,12 @@
         },
         "options": {}
       },
-      "id": "8f438bcc-c2be-4682-987d-0cee96f7f54c",
+      "id": "6daeda07-5f45-4a3f-b4d5-a210472d56c8",
       "name": "Consultar perfil",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1100,
+        1540,
         200
       ],
       "onError": "continueRegularOutput"
@@ -195,12 +239,12 @@
       "parameters": {
         "jsCode": "const j = $json || {};\nconst d = j.business_discovery;\nif (d && d.id) {\n  return [{ json: { found: true, id: String(d.id), username: d.username, name: d.name || null, followers: d.followers_count ?? null } }];\n}\nreturn [{ json: { found: false,\n  error: 'Não encontrei. Confira o @ e se o perfil é profissional (comercial ou criador) e público.' } }];"
       },
-      "id": "4e50ba94-e2b2-42a6-a444-7a18abaeb20f",
+      "id": "811bba05-df15-4aba-9772-1b97edafc14c",
       "name": "Montar resposta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1320,
+        1760,
         200
       ]
     },
@@ -210,12 +254,12 @@
         "responseBody": "={{ JSON.stringify($json) }}",
         "options": {}
       },
-      "id": "c8ecbb8c-92fb-469f-95ef-f2dcebdbe35b",
+      "id": "b0fed50a-845e-452c-a36e-46594ecd5f35",
       "name": "Responder perfil",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1540,
+        1980,
         200
       ]
     }
@@ -281,6 +325,28 @@
             "index": 0
           }
         ],
+        [
+          {
+            "node": "Descobrir conta base",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descobrir conta base": {
+      "main": [
+        [
+          {
+            "node": "Escolher conta base",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escolher conta base": {
+      "main": [
         [
           {
             "node": "Consultar perfil",
