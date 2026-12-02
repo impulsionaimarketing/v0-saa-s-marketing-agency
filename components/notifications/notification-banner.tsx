@@ -5,7 +5,7 @@ import { Bell, X, Share, SquarePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { usePush } from './use-push'
 
-const DISMISS_KEY = 'push-banner-dismissed'
+const DISMISS_KEY = 'push-banner-dismissed-at'
 
 // Convite para ativar notificações; aparece para todos os usuários, em qualquer página
 export function NotificationBanner() {
@@ -14,7 +14,9 @@ export function NotificationBanner() {
 
   useEffect(() => {
     try {
-      setDismissed(localStorage.getItem(DISMISS_KEY) === '1')
+      // Dispensar vale por 7 dias; depois o convite volta
+      const at = Number(localStorage.getItem(DISMISS_KEY))
+      setDismissed(Number.isFinite(at) && at > 0 && Date.now() - at < 7 * 24 * 3600 * 1000)
     } catch {
       setDismissed(false)
     }
@@ -22,7 +24,7 @@ export function NotificationBanner() {
 
   const dismiss = () => {
     setDismissed(true)
-    try { localStorage.setItem(DISMISS_KEY, '1') } catch {}
+    try { localStorage.setItem(DISMISS_KEY, String(Date.now())) } catch {}
   }
 
   if (!status.ready || dismissed || status.subscribed || status.permission === 'denied') return null
@@ -34,7 +36,7 @@ export function NotificationBanner() {
       <div className="min-w-0 flex-1">
         {status.needsInstall ? (
           <>
-            <p className="font-medium">Receba suas tarefas no iPhone</p>
+            <p className="font-medium">Receba seus avisos no iPhone</p>
             <p className="mt-0.5 text-muted-foreground">
               Toque em <Share className="mx-0.5 inline h-3.5 w-3.5" /> <strong>Compartilhar</strong> e depois em{' '}
               <SquarePlus className="mx-0.5 inline h-3.5 w-3.5" /> <strong>Adicionar à Tela de Início</strong>. Abra o app
@@ -44,7 +46,7 @@ export function NotificationBanner() {
         ) : (
           <>
             <p className="font-medium">Ative as notificações</p>
-            <p className="mt-0.5 text-muted-foreground">Receba um aviso aqui quando uma tarefa for atribuída a você.</p>
+            <p className="mt-0.5 text-muted-foreground">Receba no aparelho: novas tarefas, prazos chegando e respostas dos clientes.</p>
             {error && <p className="mt-1 text-destructive">{error}</p>}
             <Button size="sm" className="mt-2" onClick={enable} disabled={busy}>
               {busy ? 'Ativando…' : 'Ativar notificações'}

@@ -1,7 +1,7 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
-import { notifyDemandAssigned } from "@/lib/push"
+import { notifyDemandAssigned } from "@/lib/notifications"
 
 // Fluxo: Cronograma → Produção (conteúdos) → Demandas (tarefas de trabalho)
 // - Roteiros/briefings do cronograma viram CONTEÚDOS na Produção (não viram demanda).

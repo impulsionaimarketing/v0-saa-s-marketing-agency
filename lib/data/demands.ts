@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { sendWebhookNotification } from "@/lib/webhooks/send-notification"
-import { notifyDemandAssigned } from "@/lib/push"
+import { notifyDemandAssigned } from "@/lib/notifications"
 
 export interface Demand {
   id: string

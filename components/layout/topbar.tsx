@@ -1,6 +1,6 @@
 'use client'
 
-import { Search, Bell, LogOut, Menu, Sun, Moon } from 'lucide-react'
+import { Search, LogOut, Menu, Sun, Moon } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,10 +11,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Badge } from '@/components/ui/badge'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 import { useAuth } from '@/lib/hooks/use-auth'
 import { useState, useEffect } from 'react'
-import { getAlerts, type Alert } from '@/lib/data/alerts'
 import { useRouter } from 'next/navigation'
 import { clearAuthCookie } from '@/lib/auth/cookies'
 
@@ -26,8 +25,6 @@ interface TopbarProps {
 
 export function Topbar({ onRoleChange, currentRole, onMenuClick }: TopbarProps) {
   const [searchQuery, setSearchQuery] = useState('')
-  const [alerts, setAlerts] = useState<Alert[]>([])
-  const [loading, setLoading] = useState(true)
   const [isLight, setIsLight] = useState(false)
   const { user, logout } = useAuth()
   const router = useRouter()
@@ -52,28 +49,12 @@ export function Topbar({ onRoleChange, currentRole, onMenuClick }: TopbarProps) 
     }
   }
 
-  useEffect(() => {
-    const fetchAlerts = async () => {
-      try {
-        const data = await getAlerts()
-        setAlerts(data || [])
-      } catch (error) {
-        console.error('[v0] Error fetching alerts:', error)
-        setAlerts([])
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchAlerts()
-  }, [])
-
   const handleLogout = async () => {
     localStorage.removeItem('user')
     await clearAuthCookie()
     router.push('/auth/login')
   }
 
-  const unreadAlerts = alerts.filter(a => a.is_resolved === false).length
   const userInitial = user?.name?.charAt(0).toUpperCase() || 'U'
 
   return (
@@ -113,46 +94,7 @@ export function Topbar({ onRoleChange, currentRole, onMenuClick }: TopbarProps) 
           {isLight ? <Moon className="h-4 w-4 sm:h-5 sm:w-5" /> : <Sun className="h-4 w-4 sm:h-5 sm:w-5" />}
         </Button>
         {/* Notifications */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="relative h-9 w-9 sm:h-10 sm:w-10">
-              <Bell className="h-4 w-4 sm:h-5 sm:w-5" />
-              {unreadAlerts > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-xs font-medium text-destructive-foreground">
-                  {unreadAlerts}
-                </span>
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-72 sm:w-80">
-            <DropdownMenuLabel>Notificações</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {!loading && alerts.length > 0 ? (
-              <>
-                {alerts.slice(0, 5).map((alert) => (
-                  <DropdownMenuItem key={alert.id} className="flex flex-col items-start gap-1 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${
-                        alert.severity === 'high' ? 'bg-destructive' : 
-                        alert.severity === 'medium' ? 'bg-yellow-500' : 'bg-muted'
-                      }`} />
-                      <span className="font-medium text-sm">{alert.title}</span>
-                    </div>
-                    <span className="text-xs text-muted-foreground">{alert.description}</span>
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="justify-center text-primary">
-                  Ver todos os alertas
-                </DropdownMenuItem>
-              </>
-            ) : (
-              <DropdownMenuItem disabled className="text-center py-3">
-                Nenhuma notificação
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <NotificationBell />
 
         {/* User menu with logout */}
         {user ? (

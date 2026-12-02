@@ -90,35 +90,3 @@ export async function sendPushToUserDetailed(userId: string, payload: PushPayloa
 export async function sendPushToUser(userId: string, payload: PushPayload): Promise<number> {
   return (await sendPushToUserDetailed(userId, payload)).sent
 }
-
-// Aviso de tarefa atribuída a um colaborador
-export async function notifyDemandAssigned(demand: {
-  id: string
-  name: string
-  client_id?: string | null
-  responsible_id?: string | null
-  deadline?: string | null
-}): Promise<void> {
-  if (!demand.responsible_id) return
-  try {
-    let clientName = ''
-    if (demand.client_id) {
-      const supabase = await createClient()
-      const { data } = await supabase.from('clients').select('name').eq('id', demand.client_id).maybeSingle()
-      clientName = data?.name || ''
-    }
-    const parts = [clientName]
-    if (demand.deadline) {
-      const [y, m, d] = String(demand.deadline).slice(0, 10).split('-')
-      if (y && m && d) parts.push(`prazo ${d}/${m}`)
-    }
-    await sendPushToUser(demand.responsible_id, {
-      title: 'Nova tarefa',
-      body: [demand.name, parts.filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
-      url: '/demandas',
-      tag: `demanda-${demand.id}`,
-    })
-  } catch (error) {
-    console.error('[push] Erro ao avisar tarefa:', error)
-  }
-}

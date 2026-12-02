@@ -14,24 +14,27 @@ export type PushStatus = {
   needsInstall: boolean     // iPhone/iPad fora da tela de início: push só funciona instalado
   permission: NotificationPermission | 'unsupported'
   subscribed: boolean
+  platform: 'ios' | 'android' | 'desktop'
 }
 
 export function usePush() {
   const [status, setStatus] = useState<PushStatus>({
-    ready: false, supported: false, needsInstall: false, permission: 'unsupported', subscribed: false,
+    ready: false, supported: false, needsInstall: false, permission: 'unsupported', subscribed: false, platform: 'desktop',
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [testResult, setTestResult] = useState<'idle' | 'sending' | 'sent'>('idle')
 
   const refresh = useCallback(async () => {
     const ua = navigator.userAgent
     const isIOS = /iphone|ipad|ipod/i.test(ua) || (ua.includes('Mac') && 'ontouchend' in document)
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true
+    const platform: PushStatus['platform'] = isIOS ? 'ios' : /android/i.test(ua) ? 'android' : 'desktop'
     const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
     if (!supported) {
-      setStatus({ ready: true, supported: false, needsInstall: isIOS && !standalone, permission: 'unsupported', subscribed: false })
+      setStatus({ ready: true, supported: false, needsInstall: isIOS && !standalone, permission: 'unsupported', subscribed: false, platform })
       return
     }
     let subscribed = false
@@ -39,7 +42,7 @@ export function usePush() {
       const reg = await navigator.serviceWorker.getRegistration('/sw.js')
       subscribed = !!(await reg?.pushManager.getSubscription())
     } catch {}
-    setStatus({ ready: true, supported: true, needsInstall: false, permission: Notification.permission, subscribed })
+    setStatus({ ready: true, supported: true, needsInstall: false, permission: Notification.permission, subscribed, platform })
   }, [])
 
   useEffect(() => { refresh() }, [refresh])
@@ -105,12 +108,22 @@ export function usePush() {
 
   const sendTest = useCallback(async () => {
     setError(null)
-    const res = await fetch('/api/push/test', { method: 'POST' })
-    const data = await res.json().catch(() => ({}))
-    if (!data.success) {
-      setError(`Não foi possível enviar o teste: ${(data.errors && data.errors[0]) || 'ative as notificações neste aparelho primeiro.'}`)
+    setTestResult('sending')
+    try {
+      const res = await fetch('/api/push/test', { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!data.success) {
+        setTestResult('idle')
+        setError(`Não foi possível enviar o teste: ${(data.errors && data.errors[0]) || 'ative as notificações neste aparelho primeiro.'}`)
+        return
+      }
+      setTestResult('sent')
+      setTimeout(() => setTestResult('idle'), 6000)
+    } catch {
+      setTestResult('idle')
+      setError('Sem conexão com o servidor. Tente de novo.')
     }
   }, [])
 
-  return { status, busy, error, enable, disable, sendTest }
+  return { status, busy, error, testResult, enable, disable, sendTest }
 }

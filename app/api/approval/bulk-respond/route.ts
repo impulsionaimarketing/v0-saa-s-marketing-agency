@@ -1,5 +1,6 @@
 import { statusAfterClientDecision } from '@/lib/constants'
 import { ensureStageTask } from '@/lib/data/production-flow'
+import { notifyClientDecision } from '@/lib/notifications'
 import { type NextRequest, NextResponse } from 'next/server'
 
 export async function POST(req: NextRequest) {
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
         .update({ status: newStatus, updated_at: new Date().toISOString() })
         .eq('id', productionId)
       await ensureStageTask(productionId, newStatus)
+      await notifyClientDecision(productionId, decision === 'aprovado')
     }
 
     return NextResponse.json({ success: true })

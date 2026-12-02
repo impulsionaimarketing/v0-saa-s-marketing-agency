@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { statusAfterClientDecision } from '@/lib/constants'
 import { ensureStageTask } from '@/lib/data/production-flow'
+import { notifyClientDecision } from '@/lib/notifications'
 
 type ApprovalElement = 'capa' | 'midia' | 'legenda'
 
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
       .eq('id', productionId)
 
     await ensureStageTask(productionId, newStatus)
+    await notifyClientDecision(productionId, allApproved)
 
     return NextResponse.json({ success: true, allApproved })
   } catch (error) {
