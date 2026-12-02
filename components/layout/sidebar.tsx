@@ -91,9 +91,14 @@ export function Sidebar({ mobileOpen, setMobileOpen, collapsed, setCollapsed }: 
         )}
         {collapsed && (
           <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center justify-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-              <span className="text-sm font-bold text-white">I</span>
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://s3.impulsionaimarketing.com.br/upload-dashboardimpulsionai/logo/impulsionai-foguete.png"
+              alt="Impulsionaí"
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-lg"
+            />
           </Link>
         )}
       </div>
