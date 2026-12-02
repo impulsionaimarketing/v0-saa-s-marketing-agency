@@ -33,8 +33,8 @@ export async function GET(request: NextRequest) {
     const when = overdue ? `venceu em ${formatDeadline(day)}` : day === today ? 'vence hoje' : 'vence amanhã'
     await notifyUser(d.responsible_id, {
       type: overdue ? 'task_overdue' : 'task_due',
-      title: overdue ? 'Tarefa atrasada ⚠️' : 'Prazo chegando ⏰',
-      body: `${d.name}\n${when.charAt(0).toUpperCase() + when.slice(1)}`,
+      title: `${overdue ? '🔴' : '⏰'} ${d.name}`,
+      body: when.charAt(0).toUpperCase() + when.slice(1),
       url: '/demandas',
       // uma vez por tarefa e por situação (amanhã/hoje/atrasada)
       tag: `${overdue ? 'atrasada' : day === today ? 'hoje' : 'amanha'}-${d.id}`,

@@ -9,6 +9,7 @@ export interface PushPayload {
   body: string
   url?: string
   tag?: string
+  type?: string // define o ícone colorido no service worker
 }
 
 let configured = false

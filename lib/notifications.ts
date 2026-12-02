@@ -45,6 +45,7 @@ export async function notifyUser(userId: string | null | undefined, input: Notif
     body: input.body || '',
     url: input.url || '/demandas',
     tag: input.tag,
+    type: input.type,
   })
 }
 
@@ -70,13 +71,14 @@ export async function notifyDemandAssigned(demand: {
       const { data } = await supabase.from('clients').select('name').eq('id', demand.client_id).maybeSingle()
       clientName = data?.name || ''
     }
+    // Título = a própria tarefa; embaixo, cliente e prazo
     const parts = [clientName]
     const prazo = formatDeadline(demand.deadline)
-    if (prazo) parts.push(`prazo ${prazo}`)
+    if (prazo) parts.push(`📅 até ${prazo}`)
     await notifyUser(demand.responsible_id, {
       type: 'task_assigned',
-      title: 'Nova tarefa',
-      body: [demand.name, parts.filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+      title: `📌 ${demand.name}`,
+      body: parts.filter(Boolean).join(' · ') || 'Tarefa atribuída a você',
       url: '/demandas',
       tag: `demanda-${demand.id}`,
     })

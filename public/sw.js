@@ -10,10 +10,17 @@ self.addEventListener('push', (event) => {
     data = { title: 'Impulsionaí', body: event.data ? event.data.text() : '' }
   }
   const title = data.title || 'Impulsionaí'
+  // Ícone colorido por tipo de aviso (o sistema do celular não deixa mudar o fundo da notificação)
+  const ICONS = {
+    task_due: '/notif/due.png',
+    task_overdue: '/notif/overdue.png',
+    client_approved: '/notif/approved.png',
+    client_changes: '/notif/changes.png',
+  }
   const options = {
     body: data.body || '',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: ICONS[data.type] || '/icon-192.png',
+    badge: '/notif/badge.png',
     tag: data.tag || undefined,
     data: { url: data.url || '/demandas' },
   }
