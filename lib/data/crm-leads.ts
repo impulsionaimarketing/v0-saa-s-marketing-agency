@@ -38,6 +38,8 @@ async function convertLeadToClient(supabase: any, lead: any): Promise<string | n
     const base = {
       name: clientName,
       type: "Serviço",
+      // Obrigatório no banco; mesmo padrão do cadastro manual (pode ser ajustado em Clientes)
+      campaign_type: "Mensagem",
       plan: names.join(", ") || null,
       monthly_value: monthly,
       contract_status: "Ativo",
