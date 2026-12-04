@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { getProductions } from "@/lib/data/productions"
+import { signPublication, validateForInstagram } from "@/lib/publishing/engine"
+import { graphViaN8n, publishingSecret, runPublishingTick } from "@/lib/publishing/run"
 
 export type PublicationFormat = "reels" | "imagem" | "carrossel" | "story"
 export type PublicationStatus =
@@ -95,6 +97,12 @@ export async function savePublication(input: PublicationInput): Promise<Result &
     return { ok: false, error: "Adicione o vídeo/imagem antes de marcar como pronta ou agendada." }
   }
 
+  if (input.id) {
+    const { data } = await supabase.from("publications").select("status").eq("id", input.id).maybeSingle()
+    if (data?.status === "publicando") return { ok: false, error: "Esta publicação está sendo enviada agora. Aguarde terminar." }
+  }
+  const id = input.id || crypto.randomUUID()
+
   const payload: Record<string, unknown> = {
     client_id: input.client_id || null,
     production_id: input.production_id || null,
@@ -115,12 +123,35 @@ export async function savePublication(input: PublicationInput): Promise<Result &
   if (input.status === "publicada") payload.published_at = new Date().toISOString()
   Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k])
 
+  if (input.status === "agendada") {
+    const signed = sign({ ...input, id })
+    if ("error" in signed) return { ok: false, error: signed.error }
+    payload.signature = signed.signature
+    payload.publish_state = null
+  }
+
   if (input.id) {
     const { error } = await supabase.from("publications").update(payload).eq("id", input.id)
     return error ? { ok: false, error: error.message } : { ok: true, id: input.id }
   }
-  const { data, error } = await supabase.from("publications").insert(payload).select("id").single()
-  return error ? { ok: false, error: error.message } : { ok: true, id: data?.id }
+  const { error } = await supabase.from("publications").insert({ ...payload, id })
+  return error ? { ok: false, error: error.message } : { ok: true, id }
+}
+
+// Confere se dá para publicar e assina o agendamento
+function sign(p: PublicationInput & { id: string }): { signature: string } | { error: string } {
+  const invalid = validateForInstagram(p)
+  if (invalid) return { error: invalid }
+  try {
+    const signature = signPublication({
+      id: p.id, client_id: p.client_id || null, instagram_account_id: p.instagram_account_id || null,
+      format: p.format, caption: p.caption ?? null, media: p.media, cover_url: p.cover_url || null,
+      scheduled_at: p.scheduled_at || null,
+    }, publishingSecret())
+    return { signature }
+  } catch (e: any) {
+    return { error: e.message }
+  }
 }
 
 export async function setPublicationStatus(
@@ -133,6 +164,16 @@ export async function setPublicationStatus(
   if (status === "publicada") payload.published_at = new Date().toISOString()
   if (status !== "falhou") payload.error_message = null
   if (extra?.post_url !== undefined) payload.post_url = extra.post_url
+
+  const { data: row } = await supabase.from("publications").select("*").eq("id", id).maybeSingle()
+  if (row?.status === "publicando") return { ok: false, error: "Esta publicação está sendo enviada agora. Aguarde terminar." }
+  if (status === "agendada") {
+    if (!row?.scheduled_at) return { ok: false, error: "Escolha a data e hora para agendar." }
+    const signed = sign(row)
+    if ("error" in signed) return { ok: false, error: signed.error }
+    payload.signature = signed.signature
+    payload.publish_state = null
+  }
   const { error } = await supabase.from("publications").update(payload).eq("id", id)
   return error ? { ok: false, error: error.message } : { ok: true }
 }
@@ -141,6 +182,47 @@ export async function deletePublication(id: string): Promise<Result> {
   const supabase = await createClient()
   const { error } = await supabase.from("publications").delete().eq("id", id)
   return error ? { ok: false, error: error.message } : { ok: true }
+}
+
+// Publica já: agenda para agora e dispara a primeira rodada (vídeo termina nas rodadas seguintes)
+export async function publishNow(id: string): Promise<Result> {
+  const supabase = await createClient()
+  const { data: row } = await supabase.from("publications").select("*").eq("id", id).maybeSingle()
+  if (!row) return { ok: false, error: "Publicação não encontrada." }
+  if (row.status === "publicando" || row.status === "publicada") return { ok: false, error: "Ela já foi enviada ou está sendo enviada." }
+
+  const scheduled_at = new Date().toISOString()
+  const signed = sign({ ...row, scheduled_at })
+  if ("error" in signed) return { ok: false, error: signed.error }
+  const { error } = await supabase.from("publications").update({
+    status: "agendada", scheduled_at, signature: signed.signature, publish_state: null,
+    error_message: null, updated_at: scheduled_at,
+  }).eq("id", id)
+  if (error) return { ok: false, error: error.message }
+
+  try {
+    await runPublishingTick(id)
+  } catch (e: any) {
+    return { ok: false, error: e.message }
+  }
+  const { data: after } = await supabase.from("publications").select("status, error_message").eq("id", id).maybeSingle()
+  return after?.status === "falhou" ? { ok: false, error: after.error_message || "Falha ao publicar" } : { ok: true }
+}
+
+// Estado real da ligação com o Instagram, para o aviso da tela
+export async function getPublishingStatus(): Promise<{ ready: boolean; message: string }> {
+  const supabase = await createClient()
+  const columns = await supabase.from("publications").select("signature, publish_state").limit(1)
+  if (columns.error) return { ready: false, message: "Falta rodar scripts/add-publications-instagram-publishing.sql no Supabase." }
+  try {
+    const res = await graphViaN8n("GET", "me/permissions", {})
+    const granted = (res.data || []).some((p: any) => p.permission === "instagram_content_publish" && p.status === "granted")
+    return granted
+      ? { ready: true, message: "Instagram conectado. O que estiver agendado é publicado sozinho no horário." }
+      : { ready: false, message: "O acesso do Meta no n8n não tem a permissão instagram_content_publish." }
+  } catch (e: any) {
+    return { ready: false, message: e.message }
+  }
 }
 
 // Produções aprovadas que podem virar publicação (já têm vídeo/arte, legenda e data).

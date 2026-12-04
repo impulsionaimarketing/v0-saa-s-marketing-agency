@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  deletePublication, getPublications, getReadyProductions, savePublication, setPublicationStatus,
+  deletePublication, getPublications, getPublishingStatus, getReadyProductions, publishNow, savePublication, setPublicationStatus,
   type Publication, type PublicationInput, type PublicationStatus, type ReadyProduction,
 } from '@/lib/data/publications'
 import { getClients } from '@/lib/data/clients'
@@ -28,6 +28,8 @@ export function PublicationsContent() {
   const [clientFilter, setClientFilter] = useState(ALL)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Publication | null>(null)
+  const [connection, setConnection] = useState<{ ready: boolean; message: string } | null>(null)
+  const [sending, setSending] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -39,6 +41,14 @@ export function PublicationsContent() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { getPublishingStatus().then(setConnection).catch(() => {}) }, [])
+  // Enquanto houver envio em andamento, atualiza a tela sozinha
+  const inProgress = items.some((i) => i.status === 'publicando')
+  useEffect(() => {
+    if (!inProgress) return
+    const t = setInterval(load, 20000)
+    return () => clearInterval(t)
+  }, [inProgress, load])
   useEffect(() => {
     getClients().then((c) => setClients(c.map((x) => ({ id: x.id, name: x.name })))).catch(() => {})
   }, [])
@@ -48,6 +58,18 @@ export function PublicationsContent() {
     for (const i of items) c[i.status] = (c[i.status] || 0) + 1
     return c
   }, [items])
+
+  const sendNow = async (e: React.MouseEvent, p: Publication) => {
+    e.stopPropagation()
+    const account = p.instagram_username ? `@${p.instagram_username.replace(/^@/, '')}` : 'a conta escolhida'
+    if (!window.confirm(`Publicar "${p.title}" agora em ${account}?`)) return
+    setSending(p.id)
+    setNotice(null)
+    const r = await publishNow(p.id).catch((err) => ({ ok: false, error: String(err?.message || err) }))
+    await load()
+    if (!r.ok) setNotice(r.error || 'Erro ao publicar')
+    setSending(null)
+  }
 
   const filtered = items.filter((i) =>
     (tab === 'todas' || i.status === tab) && (clientFilter === ALL || i.client_id === clientFilter))
@@ -78,13 +100,12 @@ export function PublicationsContent() {
         <Button onClick={() => { setEditing(null); setOpen(true) }}><Plus className="mr-2 h-4 w-4" />Nova publicação</Button>
       </div>
 
-      <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-        <Instagram className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-        <span>
-          A publicação automática no Instagram ainda não está conectada. Por enquanto a fila organiza tudo e mostra no
-          Calendário; quando você postar, marque como <strong>Publicada</strong>.
-        </span>
-      </div>
+      {connection && (
+        <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${connection.ready ? 'border-green-500/40 bg-green-500/10' : 'border-amber-500/40 bg-amber-500/10'}`}>
+          <Instagram className={`mt-0.5 h-4 w-4 shrink-0 ${connection.ready ? 'text-green-600' : 'text-amber-600'}`} />
+          <span>{connection.ready ? connection.message : `Publicação automática indisponível: ${connection.message}`}</span>
+        </div>
+      )}
 
       {notice && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{notice}</div>
@@ -143,6 +164,7 @@ export function PublicationsContent() {
                     {p.client_name || 'Sem cliente'}{p.instagram_username ? ` · @${p.instagram_username.replace(/^@/, '')}` : ''}
                   </p>
                   <p className="line-clamp-2 text-xs text-muted-foreground">{p.caption || 'Sem legenda'}</p>
+                  {p.status === 'falhou' && p.error_message && <p className="line-clamp-2 text-xs text-destructive">{p.error_message}</p>}
                   <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                     <span className="text-xs">
                       {p.scheduled_at ? format(new Date(p.scheduled_at), "dd/MM 'às' HH:mm", { locale: ptBR }) : 'Sem data'}
@@ -154,6 +176,11 @@ export function PublicationsContent() {
                       )}
                       {p.status === 'rascunho' && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'pronta')}>Marcar pronta</Button>}
                       {p.status === 'pronta' && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'agendada')}>Agendar</Button>}
+                      {connection?.ready && (p.status === 'pronta' || p.status === 'agendada' || p.status === 'falhou') && (
+                        <Button size="sm" className="h-7 px-2 text-xs" disabled={sending !== null} onClick={(e) => sendNow(e, p)}>
+                          {sending === p.id ? 'Enviando...' : 'Publicar agora'}
+                        </Button>
+                      )}
                       {(p.status === 'agendada' || p.status === 'falhou') && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'publicada')}>Marcar publicada</Button>}
                     </div>
                   </div>

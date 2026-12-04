@@ -1,0 +1,410 @@
+{
+  "name": "Instagram - publicar",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "a32f03ce-e428-4560-95a8-058d9f6dc649",
+      "name": "A cada 2 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0siteUrl",
+              "name": "siteUrl",
+              "value": "https://dashboard.impulsionaimarketing.com.br",
+              "type": "string"
+            },
+            {
+              "id": "a1cronSecret",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c6ddf5fe-ab6f-4d97-a259-20cdfe9d3097",
+      "name": "Config relógio",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.siteUrl }}/api/publications/tick",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cron-secret",
+              "value": "={{ $json.cronSecret }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 70000
+        }
+      },
+      "id": "4dd8a4f6-2a79-495f-90c9-4c51628fd2db",
+      "name": "Chamar o site",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "instagram/graph",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "09d37157-83b8-49fe-863c-817673827dfa",
+      "name": "Webhook publicar",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "e81ac9af-a3a7-49db-9edc-4b4189960182"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0cronSecret",
+              "name": "cronSecret",
+              "value": "COLE_AQUI_O_MESMO_VALOR_DE_REPORTS_CRON_SECRET_DA_VERCEL",
+              "type": "string"
+            },
+            {
+              "id": "a1metaApiVersion",
+              "name": "metaApiVersion",
+              "value": "v21.0",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "42d595f2-21aa-44a6-8eb6-d03fdcdd5ace",
+      "name": "Config ponte",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config ponte').first().json;\nconst req = $('Webhook publicar').first().json;\nif (!cfg.cronSecret || (req.headers || {})['x-cron-secret'] !== cfg.cronSecret) return [{ json: { denied: true, code: 401 } }];\nconst { method, path, params = {} } = req.body || {};\n// Só o necessário para publicar: nada além destes caminhos passa\nconst allowed = (method === 'POST' && /^\\d+\\/(media|media_publish)$/.test(path || ''))\n  || (method === 'GET' && (/^\\d+$/.test(path || '') || path === 'me/permissions'));\nif (!allowed || 'access_token' in params) return [{ json: { denied: true, code: 403 } }];\nif (method === 'GET' && params.fields && !['status_code,status', 'permalink'].includes(params.fields)) return [{ json: { denied: true, code: 403 } }];\nconst query = Object.entries(params).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst base = 'https://graph.facebook.com/' + cfg.metaApiVersion + '/' + path;\nreturn [{ json: { denied: false, post: method === 'POST', url: method === 'GET' && query ? base + '?' + query : base, body: query } }];"
+      },
+      "id": "44fb1403-6ec6-445f-a66c-93c8b3bb0a13",
+      "name": "Validar pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.denied === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c6eec97-510d-4132-bd26-99d1417d0ec3",
+      "name": "Recusado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: { message: 'não autorizado' } }) }}",
+        "options": {
+          "responseCode": "={{ $json.code }}"
+        }
+      },
+      "id": "3d8160b5-a2fd-4edf-8a1f-e85c9954a9f0",
+      "name": "Responder recusa",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.post === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2fd9daf-9e7e-4b88-bd1b-ada88b75aad6",
+      "name": "É envio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 40000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a4dd12ac-7e17-4d90-b9bd-886739d5f6ef",
+      "name": "Enviar ao Meta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "options": {
+          "timeout": 40000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "80fe6d2d-b904-4054-b5cd-cebf578e6e65",
+      "name": "Consultar Meta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        280
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "7a45b694-0b69-4844-b994-ccad9e2f1412",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "A cada 2 minutos": {
+      "main": [
+        [
+          {
+            "node": "Config relógio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config relógio": {
+      "main": [
+        [
+          {
+            "node": "Chamar o site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook publicar": {
+      "main": [
+        [
+          {
+            "node": "Config ponte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config ponte": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Recusado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recusado?": {
+      "main": [
+        [
+          {
+            "node": "Responder recusa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "É envio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É envio?": {
+      "main": [
+        [
+          {
+            "node": "Enviar ao Meta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar ao Meta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Meta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

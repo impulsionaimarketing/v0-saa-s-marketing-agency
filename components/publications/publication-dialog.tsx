@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { uploadFile } from '@/lib/upload-client'
+import { toJpeg } from './to-jpeg'
 import {
   getClientInstagramAccounts,
   type Publication, type PublicationFormat, type PublicationInput,
@@ -101,7 +102,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
     try {
       const added: PublicationMedia[] = []
       for (const f of Array.from(files)) {
-        const { url } = await uploadFile(f, '/api/publications/upload-token')
+        const { url } = await uploadFile(await toJpeg(f), '/api/publications/upload-token')
         added.push({ url, name: f.name, type: f.type.startsWith('image') ? 'image' : 'video' })
       }
       setMedia((m) => (formatSel === 'carrossel' ? [...m, ...added] : formatSel === 'reels' || formatSel === 'story' ? added.slice(0, 1) : added.slice(0, 1)))
@@ -116,7 +117,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
     if (!files?.[0]) return
     setUploading(true)
     try {
-      const { url } = await uploadFile(files[0], '/api/publications/upload-token')
+      const { url } = await uploadFile(await toJpeg(files[0]), '/api/publications/upload-token')
       setCoverUrl(url)
     } catch (e: any) { setError(e?.message || 'Falha no upload da capa') }
     setUploading(false)
@@ -284,7 +285,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
               <Select value={status} onValueChange={(v) => setStatus(v as PublicationStatus)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+                  {Object.entries(STATUS_LABEL).filter(([k]) => k === status || (k !== 'publicando' && k !== 'falhou')).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
