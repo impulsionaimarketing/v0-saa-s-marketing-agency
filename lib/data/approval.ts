@@ -1,60 +1,4 @@
-'use server'
-
-import { createClient } from '@/lib/supabase/server'
-import { statusAfterClientDecision } from '@/lib/constants'
-import { ensureStageTask } from '@/lib/data/production-flow'
-
-// ─── Gerar link de aprovação para uma produção ───────────────────────────────
-export async function generateApprovalLink(productionId: string): Promise<string> {
-  const supabase = await createClient()
-
-  const { data: existing } = await supabase
-    .from('approval_links')
-    .select('token')
-    .eq('production_id', productionId)
-    .or('expires_at.is.null,expires_at.gt.' + new Date().toISOString())
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single()
-
-  if (existing?.token) {
-    return buildApprovalUrl(existing.token)
-  }
-
-  const { data, error } = await supabase
-    .from('approval_links')
-    .insert({ production_id: productionId })
-    .select('token')
-    .single()
-
-  if (error || !data?.token) {
-    throw new Error('Não foi possível gerar o link de aprovação.')
-  }
-
-  return buildApprovalUrl(data.token)
-}
-
-// ─── Regenerar link ───────────────────────────────────────────────────────────
-export async function regenerateApprovalLink(productionId: string): Promise<string> {
-  const supabase = await createClient()
-
-  await supabase
-    .from('approval_links')
-    .delete()
-    .eq('production_id', productionId)
-
-  const { data, error } = await supabase
-    .from('approval_links')
-    .insert({ production_id: productionId })
-    .select('token')
-    .single()
-
-  if (error || !data?.token) {
-    throw new Error('Não foi possível regenerar o link.')
-  }
-
-  return buildApprovalUrl(data.token)
-}
+import { isLinkExpired, linkProductionIds } from '@/lib/approval/rules'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 type PublicProductionFile = {
@@ -63,7 +7,7 @@ type PublicProductionFile = {
   file_type: string
 }
 
-type PublicProduction = {
+export type PublicProduction = {
   id: string
   title: string
   client_name: string
@@ -77,8 +21,15 @@ type PublicProduction = {
   files: PublicProductionFile[]
 }
 
-// ─── Buscar produção pelo token ───────────────────────────────────────────────
-export async function getProductionByToken(token: string): Promise<PublicProduction[] | null> {
+// ─── Buscar os conteúdos de um link de aprovação ──────────────────────────────
+export type LinkProduction = PublicProduction & { adjustment: string | null }
+
+export type ApprovalLinkData =
+  | { state: 'ok'; productions: LinkProduction[] }
+  | { state: 'expired' }
+  | { state: 'invalid' }
+
+export async function getApprovalByToken(token: string): Promise<ApprovalLinkData> {
   const { createClient } = await import('@supabase/supabase-js')
 
   const supabase = createClient(
@@ -88,21 +39,15 @@ export async function getProductionByToken(token: string): Promise<PublicProduct
 
   const { data: link, error: linkError } = await supabase
     .from('approval_links')
-    .select('production_id, production_ids')
+    .select('*')
     .eq('token', token)
     .maybeSingle()
 
-  if (linkError || !link) return null
+  if (linkError || !link) return { state: 'invalid' }
+  if (isLinkExpired(link)) return { state: 'expired' }
 
-  const productionIds: string[] = []
-  if (link.production_id) productionIds.push(link.production_id as string)
-  if (Array.isArray(link.production_ids)) {
-    for (const id of link.production_ids) {
-      if (id && !productionIds.includes(id)) productionIds.push(id as string)
-    }
-  }
-
-  if (productionIds.length === 0) return null
+  const productionIds = linkProductionIds(link)
+  if (productionIds.length === 0) return { state: 'invalid' }
 
   const { data: productions, error: prodError } = await supabase
     .from('productions')
@@ -119,24 +64,28 @@ export async function getProductionByToken(token: string): Promise<PublicProduct
     `)
     .in('id', productionIds)
 
-  if (prodError || !productions || productions.length === 0) return null
+  if (prodError || !productions || productions.length === 0) return { state: 'invalid' }
 
-  return productions.map((p: any) => {
+  // Último ajuste pedido em cada conteúdo, para o cliente rever o que escreveu
+  const adjustments = new Map<string, string>()
+  const { data: feedbackRows } = await supabase.rpc('get_production_feedback')
+  for (const row of (feedbackRows as any[]) || []) {
+    if (!row.is_client) continue
+    if (!productionIds.includes(row.production_id) || adjustments.has(row.production_id)) continue
+    const comment = (row.comment as string)?.trim()
+    if (comment) adjustments.set(row.production_id, comment)
+  }
+
+  const mapped: LinkProduction[] = productions.map((p: any) => {
     const files: PublicProductionFile[] = Array.isArray(p.production_files)
       ? [...p.production_files]
           .sort((a, b) => {
-  const pa = a.position ?? new Date(a.uploaded_at ?? 0).getTime()
-  const pb = b.position ?? new Date(b.uploaded_at ?? 0).getTime()
-  return pa - pb
-})
-          .map((f) => ({
-            url: f.url,
-            filename: f.filename,
-            file_type: f.file_type,
-          }))
+            const pa = a.position ?? new Date(a.uploaded_at ?? 0).getTime()
+            const pb = b.position ?? new Date(b.uploaded_at ?? 0).getTime()
+            return pa - pb
+          })
+          .map((f) => ({ url: f.url, filename: f.filename, file_type: f.file_type }))
       : []
-
-    const previewFile = files[0]
 
     return {
       id: p.id,
@@ -148,10 +97,16 @@ export async function getProductionByToken(token: string): Promise<PublicProduct
       status: p.status || '',
       type: p.type || '',
       cover_url: p.cover_url || null,
-      video_url: previewFile?.url || null,
+      video_url: files[0]?.url || null,
       files,
+      adjustment: adjustments.get(p.id) ?? null,
     }
   })
+
+  // Na ordem das datas de postagem (sem data por último)
+  mapped.sort((a, b) => (a.post_date || '9999').localeCompare(b.post_date || '9999'))
+
+  return { state: 'ok', productions: mapped }
 }
 
 // ─── Portal do cliente (link único por client_id) ─────────────────────────────
@@ -283,84 +238,4 @@ export async function getClientPortalData(clientId: string): Promise<ClientPorta
   }
 }
 
-// ─── Salvar resposta do cliente (aprovação por elemento) ──────────────────────
 export type ApprovalElement = 'capa' | 'midia' | 'legenda'
-
-const ELEMENT_LABELS: Record<ApprovalElement, string> = {
-  capa: 'Capa',
-  midia: 'Mídia',
-  legenda: 'Legenda',
-}
-
-export async function submitApprovalResponse(params: {
-  token: string
-  productionId: string
-  clientName?: string
-  elements: {
-    element: ApprovalElement
-    decision: 'aprovado' | 'reprovado'
-    comment?: string
-  }[]
-}): Promise<void> {
-  const { createClient } = await import('@supabase/supabase-js')
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
-
-  const author = params.clientName?.trim() || 'Cliente'
-
-  // Uma decisão (linha) por elemento
-  const approvalRows = params.elements.map((el) => ({
-    production_id: params.productionId,
-    element: el.element,
-    action: el.decision,
-    comment: el.comment?.trim() || null,
-    approved_by: author,
-  }))
-
-  const { error: approvalError } = await supabase
-    .from('production_approvals')
-    .insert(approvalRows)
-
-  if (approvalError) throw new Error('Erro ao salvar aprovação.')
-
-  // Registra os comentários de ajuste (com prefixo do elemento) no feed de comentários
-  const commentRows = params.elements
-    .filter((el) => el.decision === 'reprovado' && el.comment?.trim())
-    .map((el) => ({
-      production_id: params.productionId,
-      author_name: author,
-      comment: `[${ELEMENT_LABELS[el.element]}] ${el.comment!.trim()}`,
-      is_client: true,
-    }))
-
-  if (commentRows.length > 0) {
-    await supabase.from('production_comments').insert(commentRows)
-  }
-
-  // Status geral: aprovado só se TODOS os elementos foram aprovados
-  const allApproved = params.elements.every((el) => el.decision === 'aprovado')
-  const { data: current } = await supabase
-    .from('productions')
-    .select('status')
-    .eq('id', params.productionId)
-    .maybeSingle()
-  const newStatus = statusAfterClientDecision(current?.status, allApproved)
-
-  await supabase
-    .from('productions')
-    .update({ status: newStatus, updated_at: new Date().toISOString() })
-    .eq('id', params.productionId)
-
-  await ensureStageTask(params.productionId, newStatus)
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-function buildApprovalUrl(token: string): string {
-  const base =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://dashboard.impulsionaimarketing.com.br')
-  return `${base}/aprovacao/${token}`
-}

@@ -87,28 +87,62 @@ export async function notifyDemandAssigned(demand: {
   }
 }
 
-// Cliente respondeu a um conteúdo no portal de aprovação: avisa o responsável
-export async function notifyClientDecision(productionId: string, allApproved: boolean): Promise<void> {
+// Cliente respondeu pelo link de aprovação: um aviso resumido por responsável.
+// Respostas seguidas no mesmo link somam no aviso ainda não lido, em vez de criar vários.
+export async function notifyClientDecisions(
+  tag: string,
+  decisions: { productionId: string; approved: boolean }[],
+): Promise<void> {
+  if (decisions.length === 0) return
   try {
     const supabase = await createClient()
-    const { data: p } = await supabase
+    const { data: rows } = await supabase
       .from('productions')
-      .select('id, title, notes, type, responsible_id, client_id')
-      .eq('id', productionId)
-      .maybeSingle()
-    if (!p?.responsible_id) return
-    let clientName = ''
-    if (p.client_id) {
-      const { data } = await supabase.from('clients').select('name').eq('id', p.client_id).maybeSingle()
-      clientName = data?.name || ''
+      .select('id, responsible_id, client_id')
+      .in('id', decisions.map((d) => d.productionId))
+
+    const byUser = new Map<string, { approved: number; changes: number; clientId: string | null }>()
+    for (const row of rows || []) {
+      if (!row.responsible_id) continue
+      const total = byUser.get(row.responsible_id) || { approved: 0, changes: 0, clientId: row.client_id }
+      if (decisions.find((d) => d.productionId === row.id)?.approved) total.approved++
+      else total.changes++
+      byUser.set(row.responsible_id, total)
     }
-    const content = p.title || p.notes || p.type || 'Conteúdo'
-    await notifyUser(p.responsible_id, {
-      type: allApproved ? 'client_approved' : 'client_changes',
-      title: allApproved ? 'Cliente aprovou ✅' : 'Cliente pediu ajustes ✏️',
-      body: [content, clientName].filter(Boolean).join(' · '),
-      url: '/producao',
-    })
+
+    for (const [userId, total] of byUser) {
+      const { data: client } = total.clientId
+        ? await supabase.from('clients').select('name').eq('id', total.clientId).maybeSingle()
+        : { data: null }
+
+      const { data: unread } = await supabase
+        .from('user_notifications')
+        .select('id, body')
+        .eq('user_id', userId)
+        .eq('tag', tag)
+        .is('read_at', null)
+
+      for (const previous of unread || []) {
+        total.approved += Number(/(\d+) aprovad/.exec(previous.body || '')?.[1] || 0)
+        total.changes += Number(/(\d+) com ajuste/.exec(previous.body || '')?.[1] || 0)
+        await supabase.from('user_notifications').delete().eq('id', previous.id)
+      }
+
+      const summary = [
+        total.approved ? `${total.approved} aprovado${total.approved > 1 ? 's' : ''}` : '',
+        total.changes ? `${total.changes} com ajuste` : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+
+      await notifyUser(userId, {
+        type: total.changes ? 'client_changes' : 'client_approved',
+        title: total.changes ? 'Cliente pediu ajustes ✏️' : 'Cliente aprovou ✅',
+        body: [summary, client?.name].filter(Boolean).join(' · '),
+        url: '/producao',
+        tag,
+      })
+    }
   } catch (error) {
     console.error('[notifications] Erro ao avisar decisão do cliente:', error)
   }

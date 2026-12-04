@@ -46,6 +46,8 @@ import { AppShell } from '@/components/layout/app-shell'
 import { FeedView, KanbanView, CalendarView, ListView, ChangesView } from '@/components/productions/views'
 import { ProductionDetailDrawer } from '@/components/productions/production-detail-drawer'
 import { ProductionFormDialog } from '@/components/productions/production-form-dialog'
+import { ApprovalLinkDialog, type ApprovalLinkInfo } from '@/components/productions/approval-link-dialog'
+import { PENDING_STATUSES } from '@/lib/approval/rules'
 import { useAuth } from '@/lib/hooks/use-auth'
 import { toast } from 'sonner'
 
@@ -124,6 +126,7 @@ export default function ProducaoPage() {
   const [isGeneratingBulkLink, setIsGeneratingBulkLink] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [approvalLink, setApprovalLink] = useState<ApprovalLinkInfo | null>(null)
 
   const fetchData = async () => {
     try {
@@ -206,11 +209,12 @@ export default function ProducaoPage() {
       })
       const json = await res.json()
       if (json.url) {
-        await navigator.clipboard.writeText(json.url)
-        toast.success('Link copiado! Envie para o cliente.')
+        const first = productions.find((p) => selectedIds.has(p.id))
+        setApprovalLink({ url: json.url, count: selectedIds.size, clientName: first?.client_name || '' })
         handleExitSelection()
+        fetchData()
       } else {
-        toast.error('Erro ao gerar link.')
+        toast.error(json.error || 'Erro ao gerar link.')
       }
     } catch {
       toast.error('Erro ao gerar link.')
@@ -218,6 +222,25 @@ export default function ProducaoPage() {
       setIsGeneratingBulkLink(false)
     }
   }
+
+  // Marca tudo o que está aguardando aprovação do cliente escolhido no filtro
+  const handleSelectPending = () => {
+    if (filterClient === 'all') {
+      toast.error('Escolha um cliente no filtro primeiro.')
+      return
+    }
+    const ids = productions
+      .filter((p) => p.client_id === filterClient && PENDING_STATUSES.includes(p.status))
+      .map((p) => p.id)
+    if (ids.length === 0) {
+      toast.error('Este cliente não tem conteúdo aguardando aprovação.')
+      return
+    }
+    setSelectedIds(new Set(ids))
+  }
+
+  const mixedClients =
+    new Set(productions.filter((p) => selectedIds.has(p.id)).map((p) => p.client_id)).size > 1
 
   const handleCopyClientLink = async () => {
     if (filterClient === 'all') return
@@ -397,7 +420,7 @@ export default function ProducaoPage() {
                     </Button>
                     <Button
                       className="gap-2"
-                      disabled={selectedIds.size === 0 || isGeneratingBulkLink}
+                      disabled={selectedIds.size === 0 || mixedClients || isGeneratingBulkLink}
                       onClick={handleGenerateBulkLink}
                     >
                       {isGeneratingBulkLink ? (
@@ -417,10 +440,16 @@ export default function ProducaoPage() {
             {/* Selection info bar */}
             {selectionMode && (
               <div className="flex items-center gap-2 p-3 rounded-lg bg-primary/10 border border-primary/20 text-sm text-primary">
-                <CheckSquare className="h-4 w-4" />
-                {selectedIds.size === 0
-                  ? 'Clique nas produções para selecioná-las'
-                  : `${selectedIds.size} produção${selectedIds.size > 1 ? 'ões' : ''} selecionada${selectedIds.size > 1 ? 's' : ''}`}
+                <CheckSquare className="h-4 w-4 shrink-0" />
+                <span className="flex-1">
+                  {selectedIds.size === 0
+                    ? 'Clique nas produções para selecioná-las'
+                    : `${selectedIds.size} ${selectedIds.size > 1 ? 'produções selecionadas' : 'produção selecionada'}`}
+                  {mixedClients && ' · Para gerar o link, escolha conteúdos de um cliente só.'}
+                </span>
+                <Button variant="outline" size="sm" onClick={handleSelectPending}>
+                  Selecionar aguardando aprovação
+                </Button>
               </div>
             )}
 
@@ -606,6 +635,8 @@ export default function ProducaoPage() {
               fetchData()
             }}
           />
+
+          <ApprovalLinkDialog info={approvalLink} onClose={() => setApprovalLink(null)} />
 
           <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
             <AlertDialogContent>

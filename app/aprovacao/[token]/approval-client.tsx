@@ -1,468 +1,413 @@
 'use client'
 
-import { useState } from 'react'
-import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Loader2 } from 'lucide-react'
+import { MediaCarousel } from '@/components/productions/media-carousel'
 import { cn } from '@/lib/utils'
-import { submitApprovalResponse, type ApprovalElement } from '@/lib/data/approval'
-import { Check, X, Clock, Loader2, CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, Film, Type } from 'lucide-react'
+import type { LinkProduction } from '@/lib/data/approval'
+import { ADJUSTING_STATUS, APPROVED_STATUSES, PENDING_STATUSES } from '@/lib/approval/rules'
 
-type ProductionFile = {
-  url: string
-  filename: string
-  file_type: string
+// Tela do cliente: uma decisão por conteúdo, salva na hora. Cores da Impulsionaí
+// fixas (tema claro) porque a página é pública e não segue o tema do painel.
+
+type Element = { element: string | null; label?: string; decision: 'aprovado' | 'reprovado'; comment?: string }
+type Draft = { open: boolean; comment: string; parts: string[] }
+type Item = { productionId: string; elements: Element[] }
+
+const EMPTY_DRAFT: Draft = { open: false, comment: '', parts: [] }
+const APPROVE: Element[] = [{ element: null, decision: 'aprovado' }]
+
+function formatDate(date: string): string {
+  if (!date) return 'Data a definir'
+  const [y, m, d] = date.slice(0, 10).split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
 }
 
-type Production = {
-  id: string
-  title: string
-  client_name: string
-  responsible_name: string
-  post_date: string
-  caption: string
-  status: string
-  type: string
-  cover_url: string | null
-  video_url: string | null
-  files?: ProductionFile[] | null
-}
+export function ApprovalClient({ productions, token }: { productions: LinkProduction[]; token: string }) {
+  const [items, setItems] = useState(productions)
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [name, setName] = useState('')
+  const [saving, setSaving] = useState<Set<string>>(new Set())
+  const [confirming, setConfirming] = useState(false)
+  const [finished, setFinished] = useState(false)
+  const [error, setError] = useState('')
 
-type Decision = 'aprovado' | 'reprovado'
+  const pending = items.filter((p) => PENDING_STATUSES.includes(p.status))
+  const approved = items.filter((p) => APPROVED_STATUSES.includes(p.status))
+  const adjusting = items.filter((p) => p.status === ADJUSTING_STATUS)
+  const answered = approved.length + adjusting.length
+  const total = answered + pending.length
+  // "Aprovar todas" não passa por cima de um ajuste que o cliente está escrevendo
+  const approvable = pending.filter((p) => !drafts[p.id]?.comment.trim())
 
-type ElementState = { decision: Decision | null; comment: string }
+  // Mostra a tela final quando uma resposta desta visita zera os pendentes
+  // (por efeito, para valer mesmo com vários envios ao mesmo tempo)
+  const savedNow = useRef(false)
+  useEffect(() => {
+    if (savedNow.current && pending.length === 0) {
+      savedNow.current = false
+      setFinished(true)
+      window.scrollTo({ top: 0 })
+    }
+  }, [pending.length])
 
-const AGENCY_NAME = 'Impulsionaí Marketing'
-const AGENCY_INITIALS = 'IM'
+  const draftOf = (id: string) => drafts[id] || EMPTY_DRAFT
+  const setDraft = (id: string, patch: Partial<Draft>) =>
+    setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] || EMPTY_DRAFT), ...patch } }))
 
-const ELEMENT_META: Record<ApprovalElement, { label: string; icon: typeof ImageIcon }> = {
-  capa: { label: 'Capa', icon: ImageIcon },
-  midia: { label: 'Mídia', icon: Film },
-  legenda: { label: 'Legenda', icon: Type },
-}
-
-// Elementos aplicáveis por conteúdo
-function getElements(p: Production): ApprovalElement[] {
-  const els: ApprovalElement[] = []
-  if (p.type === 'Vídeo' && p.cover_url) els.push('capa')
-  els.push('midia')
-  if (p.caption?.trim()) els.push('legenda')
-  return els
-}
-
-function MediaCarousel({ files, videoUrl }: { files?: ProductionFile[] | null; videoUrl: string | null }) {
-  const [current, setCurrent] = useState(0)
-
-  const mediaList: ProductionFile[] = files && files.length > 0
-    ? files
-    : videoUrl
-      ? [{ url: videoUrl, filename: 'media', file_type: videoUrl.match(/\.(mp4|mov|webm)/i) ? 'video/mp4' : 'image/jpeg' }]
-      : []
-
-  if (mediaList.length === 0) {
-    return (
-      <div className="flex aspect-square w-full items-center justify-center bg-black text-sm text-muted-foreground">
-        Arquivo não disponível
-      </div>
-    )
-  }
-
-  const item = mediaList[current]
-  const isVideo = item.file_type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(item.url)
-
-  return (
-    <div className="relative w-full bg-black">
-      <div className={cn('relative w-full', isVideo ? 'aspect-[9/16]' : 'aspect-square')}>
-        {isVideo ? (
-          <video
-            key={item.url}
-            src={item.url}
-            className="h-full w-full object-contain"
-            controls
-            playsInline
-          />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={item.url}
-            src={item.url}
-            alt={item.filename}
-            className="h-full w-full object-contain"
-          />
-        )}
-      </div>
-
-      {mediaList.length > 1 && (
-        <>
-          <button
-            type="button"
-            onClick={() => setCurrent((prev) => (prev - 1 + mediaList.length) % mediaList.length)}
-            className="absolute left-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setCurrent((prev) => (prev + 1) % mediaList.length)}
-            className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
-            {mediaList.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setCurrent(i)}
-                className={cn(
-                  'h-1.5 rounded-full transition-all',
-                  i === current ? 'w-4 bg-white' : 'w-1.5 bg-white/50'
-                )}
-              />
-            ))}
-          </div>
-
-          <div className="absolute right-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white backdrop-blur-sm">
-            {current + 1}/{mediaList.length}
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-// Botões de decisão + comentário reutilizados por elemento
-function ElementDecisionControls({
-  state,
-  onSelect,
-  onComment,
-}: {
-  state: ElementState
-  onSelect: (value: Decision) => void
-  onComment: (value: string) => void
-}) {
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => onSelect('aprovado')}
-          className={cn(
-            'flex items-center justify-center gap-2 rounded-lg border-2 py-2.5 text-sm font-semibold transition-colors',
-            state.decision === 'aprovado'
-              ? 'border-success bg-success text-background'
-              : 'border-success/40 bg-transparent text-success hover:bg-success/10',
-          )}
-        >
-          <Check className="h-4 w-4" />
-          Aprovar
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelect('reprovado')}
-          className={cn(
-            'flex items-center justify-center gap-2 rounded-lg border-2 py-2.5 text-sm font-semibold transition-colors',
-            state.decision === 'reprovado'
-              ? 'border-warning bg-warning text-background'
-              : 'border-warning/40 bg-transparent text-warning hover:bg-warning/10',
-          )}
-        >
-          <X className="h-4 w-4" />
-          Solicitar Ajuste
-        </button>
-      </div>
-      {state.decision === 'reprovado' && (
-        <Textarea
-          value={state.comment}
-          onChange={(e) => onComment(e.target.value)}
-          placeholder="Descreva o ajuste necessário..."
-          className="min-h-[72px] resize-none border-border bg-background"
-        />
-      )}
-    </div>
-  )
-}
-
-export function ApprovalClient({
-  productions,
-  token,
-}: {
-  productions: Production[]
-  token: string
-}) {
-  // decisions[productionId][element] = { decision, comment }
-  const [decisions, setDecisions] = useState<Record<string, Record<string, ElementState>>>(() =>
-    Object.fromEntries(
-      productions.map((p) => [
-        p.id,
-        Object.fromEntries(getElements(p).map((el) => [el, { decision: null, comment: '' }])),
-      ])
-    )
-  )
-  const [clientName, setClientName] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
-
-  const totalElements = productions.reduce((acc, p) => acc + getElements(p).length, 0)
-  const allStates = productions.flatMap((p) => getElements(p).map((el) => decisions[p.id]?.[el]))
-  const decidedCount = allStates.filter((s) => s?.decision).length
-  const allDecided = decidedCount === totalElements
-  const totalApproved = allStates.filter((s) => s?.decision === 'aprovado').length
-  const totalAdjust = allStates.filter((s) => s?.decision === 'reprovado').length
-
-  const handleSelect = (productionId: string, element: ApprovalElement, value: Decision) => {
-    setDecisions((prev) => {
-      const current = prev[productionId]?.[element]
-      return {
-        ...prev,
-        [productionId]: {
-          ...prev[productionId],
-          [element]: {
-            ...current,
-            decision: current?.decision === value ? null : value,
-          },
-        },
+  const send = async (batch: Item[]) => {
+    const ids = batch.map((item) => item.productionId)
+    setError('')
+    setSaving((prev) => new Set([...prev, ...ids]))
+    try {
+      const res = await fetch('/api/approval/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, clientName: name.trim() || undefined, items: batch }),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !Array.isArray(json?.results)) {
+        throw new Error(json?.error || 'Não foi possível enviar. Tente de novo.')
       }
-    })
+
+      const results = json.results as { productionId: string; status: string | null; saved: boolean }[]
+      if (results.some((r) => r.saved)) savedNow.current = true
+      setItems((prev) =>
+        prev.map((p) => {
+          const result = results.find((r) => r.productionId === p.id)
+          if (!result?.status) return p
+          const sent = batch.find((item) => item.productionId === p.id)
+          const comment = result.saved ? sent?.elements.find((el) => el.comment)?.comment : undefined
+          return { ...p, status: result.status, adjustment: comment || p.adjustment }
+        }),
+      )
+
+      const failed = results.filter((r) => !r.saved)
+      if (failed.some((r) => r.status && PENDING_STATUSES.includes(r.status))) {
+        setError('Algumas respostas não foram salvas. Tente de novo.')
+      } else if (failed.length > 0) {
+        setError('Um conteúdo já tinha sido respondido ou saiu da aprovação.')
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar. Tente de novo.')
+    } finally {
+      setSaving((prev) => new Set([...prev].filter((id) => !ids.includes(id))))
+    }
   }
 
-  const handleComment = (productionId: string, element: ApprovalElement, value: string) => {
-    setDecisions((prev) => ({
-      ...prev,
-      [productionId]: {
-        ...prev[productionId],
-        [element]: { ...prev[productionId]?.[element], comment: value },
-      },
-    }))
-  }
-
-  const handleSubmit = async () => {
-    if (!allDecided) {
-      toast.error('Tome uma decisão para todos os elementos antes de confirmar.')
+  const sendAdjustment = (production: LinkProduction) => {
+    const draft = draftOf(production.id)
+    const comment = draft.comment.trim()
+    if (!comment) {
+      setDraft(production.id, { open: true })
       return
     }
-
-    // Verifica se ajustes têm comentário
-    for (const p of productions) {
-      for (const el of getElements(p)) {
-        const s = decisions[p.id]?.[el]
-        if (s?.decision === 'reprovado' && !s.comment.trim()) {
-          toast.error('Descreva o ajuste necessário em cada elemento reprovado.')
-          return
-        }
-      }
+    const labels: Record<string, string> = {
+      capa: 'Capa',
+      midia: production.type === 'Vídeo' ? 'Vídeo' : 'Arte',
+      legenda: 'Legenda',
     }
-
-    setIsSubmitting(true)
-    try {
-      await Promise.all(
-        productions.map((p) =>
-          submitApprovalResponse({
-            token,
-            productionId: p.id,
-            clientName: clientName.trim() || undefined,
-            elements: getElements(p).map((el) => ({
-              element: el,
-              decision: decisions[p.id][el].decision!,
-              comment: decisions[p.id][el].comment.trim() || undefined,
-            })),
-          })
-        )
-      )
-      setSubmitted(true)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    } catch (err) {
-      console.error('[v0] Erro ao enviar respostas:', err)
-      toast.error('Não foi possível enviar suas respostas. Tente novamente.')
-    } finally {
-      setIsSubmitting(false)
-    }
+    const parts = draft.parts.length > 0 ? draft.parts : [null]
+    send([
+      {
+        productionId: production.id,
+        elements: parts.map((part) => ({
+          element: part,
+          label: part ? labels[part] : undefined,
+          decision: 'reprovado' as const,
+          comment,
+        })),
+      },
+    ])
   }
 
-  if (submitted) {
+  if (finished) {
     return (
-      <div className="min-h-screen bg-background">
-        <main className="mx-auto flex min-h-screen max-w-[480px] flex-col items-center justify-center px-6 py-16 text-center">
-          <div className="flex h-24 w-24 items-center justify-center rounded-full bg-success/15 text-success">
-            <CheckCircle2 className="h-12 w-12" />
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#111] px-8 text-center text-white">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#CC3334]">
+          <Check className="h-10 w-10" />
+        </div>
+        <h1 className="mt-6 text-2xl font-bold">Tudo respondido 🚀</h1>
+        <p className="mt-2 text-sm text-neutral-300">A equipe já recebeu suas respostas.</p>
+        <div className="mt-8 grid w-full max-w-xs grid-cols-2 gap-3">
+          <div className="rounded-2xl border border-neutral-700 p-4 text-sm">
+            <b className="block text-3xl">{approved.length}</b>
+            aprovados
           </div>
-          <h1 className="mt-6 text-xl font-semibold text-foreground">Respostas enviadas!</h1>
-          <p className="mt-2 max-w-xs text-pretty text-sm leading-relaxed text-muted-foreground">
-            Nossa equipe já foi notificada e irá tomar as providências necessárias.
-          </p>
-          <div className="mt-8 flex w-full gap-3">
-            {totalApproved > 0 && (
-              <div className="flex flex-1 flex-col items-center gap-1 rounded-xl border border-success/30 bg-success/10 py-4">
-                <Check className="h-6 w-6 text-success" />
-                <p className="text-lg font-bold text-success">{totalApproved}</p>
-                <p className="text-xs text-muted-foreground">Aprovado{totalApproved > 1 ? 's' : ''}</p>
-              </div>
-            )}
-            {totalAdjust > 0 && (
-              <div className="flex flex-1 flex-col items-center gap-1 rounded-xl border border-warning/30 bg-warning/10 py-4">
-                <X className="h-6 w-6 text-warning" />
-                <p className="text-lg font-bold text-warning">{totalAdjust}</p>
-                <p className="text-xs text-muted-foreground">Ajuste{totalAdjust > 1 ? 's' : ''}</p>
-              </div>
-            )}
+          <div className="rounded-2xl border border-neutral-700 p-4 text-sm">
+            <b className="block text-3xl">{adjusting.length}</b>
+            com ajuste
           </div>
-        </main>
-      </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setFinished(false)}
+          className="mt-6 w-full max-w-xs rounded-xl border border-neutral-700 py-3 text-sm font-semibold"
+        >
+          Rever minhas respostas
+        </button>
+      </main>
     )
   }
 
+  const clientName = items[0]?.client_name
+
   return (
-    <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-[480px] px-0 py-4 sm:px-4">
-        <div className="mb-4 flex items-center justify-between px-4 sm:px-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-bold text-background">
-            {AGENCY_INITIALS}
+    <div className="min-h-screen bg-[#F4EFE8] text-[#111]">
+      <header className="sticky top-0 z-30 bg-[#111] text-white">
+        <div className="mx-auto max-w-[430px] px-5 py-4">
+          <div className="flex justify-between gap-3 text-xs text-neutral-400">
+            <span>Impulsionaí Marketing</span>
+            <span className="truncate">{clientName}</span>
           </div>
-          <Badge variant="outline" className="gap-1.5 border-warning/30 bg-warning/15 font-medium text-warning">
-            <Clock className="h-3.5 w-3.5" />
-            {productions.length} conteúdo{productions.length > 1 ? 's' : ''} para aprovar
-          </Badge>
-        </div>
-
-        <div className="space-y-6">
-          {productions.map((production, index) => {
-            const elements = getElements(production)
-            const formattedDate = production.post_date
-              ? new Date(production.post_date).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
-              : 'A definir'
-
-            return (
-              <article key={production.id} className="overflow-hidden border-y border-border bg-card sm:rounded-xl sm:border">
-                <header className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-bold text-background">
-                    {AGENCY_INITIALS}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-foreground">{AGENCY_NAME}</p>
-                    <p className="truncate text-xs text-muted-foreground">{production.client_name}</p>
-                  </div>
-                  <span className="text-xs text-muted-foreground">{index + 1}/{productions.length}</span>
-                </header>
-
-                <div className="px-4 pb-2">
-                  <p className="text-sm font-semibold text-foreground">{production.title}</p>
-                  <p className="mt-0.5 text-xs uppercase tracking-wide text-muted-foreground">
-                    Data prevista · {formattedDate}
-                  </p>
-                </div>
-
-                {/* ─── CAPA ─── */}
-                {elements.includes('capa') && (
-                  <ElementBlock element="capa">
-                    <div className="bg-black">
-                      <div className="relative mx-auto aspect-[9/16] w-full max-w-[280px]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={production.cover_url || '/placeholder.svg'}
-                          alt="Capa do reels"
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                    </div>
-                    <div className="px-4 py-3">
-                      <ElementDecisionControls
-                        state={decisions[production.id].capa}
-                        onSelect={(v) => handleSelect(production.id, 'capa', v)}
-                        onComment={(v) => handleComment(production.id, 'capa', v)}
-                      />
-                    </div>
-                  </ElementBlock>
-                )}
-
-                {/* ─── MÍDIA ─── */}
-                <ElementBlock element="midia">
-                  <MediaCarousel files={production.files} videoUrl={production.video_url} />
-                  <div className="px-4 py-3">
-                    <ElementDecisionControls
-                      state={decisions[production.id].midia}
-                      onSelect={(v) => handleSelect(production.id, 'midia', v)}
-                      onComment={(v) => handleComment(production.id, 'midia', v)}
-                    />
-                  </div>
-                </ElementBlock>
-
-                {/* ─── LEGENDA ─── */}
-                {elements.includes('legenda') && (
-                  <ElementBlock element="legenda">
-                    <div className="px-4 py-3">
-                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                        <span className="font-semibold">{AGENCY_NAME}</span>{' '}{production.caption}
-                      </p>
-                    </div>
-                    <div className="px-4 pb-3">
-                      <ElementDecisionControls
-                        state={decisions[production.id].legenda}
-                        onSelect={(v) => handleSelect(production.id, 'legenda', v)}
-                        onComment={(v) => handleComment(production.id, 'legenda', v)}
-                      />
-                    </div>
-                  </ElementBlock>
-                )}
-              </article>
-            )
-          })}
-        </div>
-
-        <section className="mt-6 space-y-3 px-4 pb-8 sm:px-0">
-          <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3 text-sm">
-            <span className="text-muted-foreground">Decisões tomadas</span>
-            <span className="font-semibold text-foreground">
-              {decidedCount}/{totalElements}
-            </span>
+          <h1 className="mt-2 text-xl font-bold leading-tight">
+            {pending.length > 0 ? 'Seus conteúdos chegaram' : 'Tudo respondido'}
+          </h1>
+          <div className="mt-3 h-1.5 rounded-full bg-neutral-800">
+            <div
+              className="h-1.5 rounded-full bg-[#CC3334] transition-all"
+              style={{ width: total ? `${(answered / total) * 100}%` : '0%' }}
+            />
           </div>
-          <Input
-            value={clientName}
-            onChange={(e) => setClientName(e.target.value)}
-            placeholder="Seu nome"
-            className="border-border bg-card"
+          <p className="mt-1.5 text-xs text-neutral-400">
+            {answered} de {total} respondidos
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[430px] space-y-4 px-4 py-4">
+        {pending.length > 0 && (
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Seu nome (opcional)"
+            maxLength={80}
+            className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-3 text-base"
           />
-          <Button
-            onClick={handleSubmit}
-            disabled={isSubmitting || !allDecided}
-            className="w-full gap-2"
-            size="lg"
+        )}
+
+        {approvable.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            disabled={saving.size > 0}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#CC3334] py-3.5 font-semibold text-white disabled:opacity-60"
           >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Enviando...
-              </>
-            ) : (
-              'Confirmar todas as respostas'
-            )}
-          </Button>
-          {!allDecided && (
-            <p className="text-center text-xs text-muted-foreground">
-              Tome uma decisão em cada elemento (capa, mídia e legenda) para confirmar
-            </p>
-          )}
-        </section>
+            <Check className="h-4 w-4" />
+            Aprovar todos ({approvable.length})
+          </button>
+        )}
+
+        {items.map((production, index) => (
+          <ProductionCard
+            key={production.id}
+            production={production}
+            position={`${index + 1} de ${items.length}`}
+            draft={draftOf(production.id)}
+            saving={saving.has(production.id)}
+            onDraft={(patch) => setDraft(production.id, patch)}
+            onApprove={() => send([{ productionId: production.id, elements: APPROVE }])}
+            onSendAdjustment={() => sendAdjustment(production)}
+          />
+        ))}
       </main>
+
+      {error && (
+        <div role="alert" className="fixed inset-x-0 bottom-0 z-40 p-4">
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="mx-auto block w-full max-w-[430px] rounded-xl bg-[#5A1A1F] px-4 py-3 text-sm text-white"
+          >
+            {error}
+          </button>
+        </div>
+      )}
+
+      {confirming && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60">
+          <div className="w-full max-w-[430px] space-y-3 rounded-t-3xl bg-white p-6">
+            <p className="font-bold">
+              Aprovar os {approvable.length} conteúdos que faltam?
+            </p>
+            {pending.length > approvable.length && (
+              <p className="text-sm text-neutral-600">Os ajustes que você está escrevendo ficam de fora.</p>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(false)
+                send(approvable.map((p) => ({ productionId: p.id, elements: APPROVE })))
+              }}
+              className="w-full rounded-xl bg-[#CC3334] py-3 font-semibold text-white"
+            >
+              Sim, aprovar
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              className="w-full rounded-xl border border-[#111] py-3 font-semibold"
+            >
+              Voltar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-// Cabeçalho de seção de elemento com rótulo
-function ElementBlock({ element, children }: { element: ApprovalElement; children: React.ReactNode }) {
-  const meta = ELEMENT_META[element]
-  const Icon = meta.icon
+function ProductionCard({
+  production,
+  position,
+  draft,
+  saving,
+  onDraft,
+  onApprove,
+  onSendAdjustment,
+}: {
+  production: LinkProduction
+  position: string
+  draft: Draft
+  saving: boolean
+  onDraft: (patch: Partial<Draft>) => void
+  onApprove: () => void
+  onSendAdjustment: () => void
+}) {
+  const [showCaption, setShowCaption] = useState(false)
+  const [triedEmpty, setTriedEmpty] = useState(false)
+  const isVideo = production.type === 'Vídeo'
+  const isPending = PENDING_STATUSES.includes(production.status)
+  const isApproved = APPROVED_STATUSES.includes(production.status)
+  const isAdjusting = production.status === ADJUSTING_STATUS
+  const hasCover = isVideo && Boolean(production.cover_url)
+
+  // Memorizado: o carrossel volta ao primeiro item quando a lista muda
+  const media = useMemo(
+    () => [
+      ...(isVideo && production.cover_url ? [{ url: production.cover_url, file_type: 'image/jpeg' }] : []),
+      ...production.files,
+    ],
+    [isVideo, production.cover_url, production.files],
+  )
+
+  const parts = [
+    ...(hasCover ? [{ key: 'capa', label: 'Capa' }] : []),
+    { key: 'midia', label: isVideo ? 'Vídeo' : 'Arte' },
+    ...(production.caption.trim() ? [{ key: 'legenda', label: 'Legenda' }] : []),
+  ]
+
   return (
-    <div className="border-t border-border">
-      <div className="flex items-center gap-2 px-4 pt-3 pb-1">
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {meta.label}
+    <article
+      className={cn(
+        'overflow-hidden rounded-2xl border-2 bg-white',
+        isApproved ? 'border-[#1F8A4C]' : isAdjusting ? 'border-[#D97A00]' : 'border-transparent',
+      )}
+    >
+      <div className="flex justify-between gap-3 px-4 py-3 text-sm">
+        <span className={cn('font-semibold', isApproved && 'text-[#1F8A4C]', isAdjusting && 'text-[#9A5600]')}>
+          {isApproved ? '✓ Aprovado' : isAdjusting ? 'Ajuste pedido' : isPending ? position : 'Em produção'}
         </span>
+        <span className="text-neutral-600">{formatDate(production.post_date)}</span>
       </div>
-      {children}
-    </div>
+      <p className="px-4 pb-2 text-sm font-semibold">{production.title}</p>
+
+      <MediaCarousel items={media} alt={production.title} aspectClassName={isVideo ? 'aspect-[9/16]' : 'aspect-[4/5]'} />
+      {media.length > 1 && (
+        <p className="pt-2 text-center text-xs text-neutral-500">
+          {hasCover ? 'Capa primeiro. Arraste para ver o vídeo' : 'Arraste para o lado para ver as outras'}
+        </p>
+      )}
+
+      {production.caption.trim() && (
+        <div className="px-4 py-3 text-sm leading-relaxed text-neutral-700">
+          <p className={cn('whitespace-pre-wrap', !showCaption && 'line-clamp-2')}>{production.caption}</p>
+          <button type="button" onClick={() => setShowCaption((v) => !v)} className="mt-1 font-semibold text-[#CC3334]">
+            {showCaption ? 'ocultar' : 'ver legenda'}
+          </button>
+        </div>
+      )}
+
+      {isAdjusting && production.adjustment && (
+        <p className="mx-4 mb-4 whitespace-pre-wrap rounded-xl bg-[#FBF0E0] p-3 text-sm">{production.adjustment}</p>
+      )}
+
+      {isPending && (
+        <div className="px-4 pb-4 pt-1">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onDraft({ open: !draft.open })}
+              disabled={saving}
+              aria-expanded={draft.open}
+              className={cn(
+                'rounded-xl border border-[#111] py-3 text-sm font-semibold disabled:opacity-60',
+                draft.open && 'bg-[#D97A00] text-[#111]',
+              )}
+            >
+              Pedir ajuste
+            </button>
+            <button
+              type="button"
+              onClick={onApprove}
+              disabled={saving}
+              className="flex items-center justify-center gap-2 rounded-xl bg-[#111] py-3 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              Aprovar
+            </button>
+          </div>
+
+          {draft.open && (
+            <div className="mt-3 space-y-2">
+              {parts.length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  {parts.map((part) => {
+                    const on = draft.parts.includes(part.key)
+                    return (
+                      <button
+                        key={part.key}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          onDraft({
+                            parts: on ? draft.parts.filter((k) => k !== part.key) : [...draft.parts, part.key],
+                          })
+                        }
+                        className={cn(
+                          'rounded-full border border-[#111] px-4 py-1.5 text-sm',
+                          on && 'bg-[#111] text-white',
+                        )}
+                      >
+                        {part.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <textarea
+                value={draft.comment}
+                onChange={(e) => {
+                  setTriedEmpty(false)
+                  onDraft({ comment: e.target.value })
+                }}
+                placeholder="O que você quer mudar?"
+                maxLength={2000}
+                className="min-h-[88px] w-full rounded-xl border border-neutral-300 bg-white p-3 text-base"
+              />
+              {triedEmpty && <p className="text-sm text-[#CC3334]">Escreva o que precisa mudar.</p>}
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => (draft.comment.trim() ? onSendAdjustment() : setTriedEmpty(true))}
+                className="w-full rounded-xl bg-[#111] py-3 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                Enviar ajuste
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </article>
   )
 }

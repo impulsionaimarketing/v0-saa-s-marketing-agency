@@ -238,22 +238,27 @@ function ApprovalCard({
 
     setIsSubmitting(true)
     try {
-      const res = await fetch('/api/approval/client-respond', {
+      const res = await fetch('/api/approval/respond', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           clientId,
-          productionId: production.id,
           clientName: clientName.trim() || undefined,
-          elements: items.map((it) => ({
-            element: it.key,
-            label: it.label,
-            decision: states[it.key].decision!,
-            comment: states[it.key].comment.trim() || undefined,
-          })),
+          items: [
+            {
+              productionId: production.id,
+              elements: items.map((it) => ({
+                element: it.key,
+                label: it.label,
+                decision: states[it.key].decision!,
+                comment: states[it.key].comment.trim() || undefined,
+              })),
+            },
+          ],
         }),
       })
-      if (!res.ok) throw new Error('Falha ao enviar resposta')
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.results?.[0]?.saved) throw new Error('Falha ao enviar resposta')
       const allApproved = items.every((it) => states[it.key].decision === 'aprovado')
       toast.success(allApproved ? 'Conteúdo aprovado!' : 'Ajustes enviados para a equipe!')
       onDone(production.id, allApproved)

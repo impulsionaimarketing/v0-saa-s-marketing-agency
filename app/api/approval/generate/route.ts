@@ -1,4 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
+import { markSentToClient } from '@/lib/approval/send'
+import { isLinkExpired } from '@/lib/approval/rules'
 import { type NextRequest, NextResponse } from 'next/server'
 
 export async function POST(req: NextRequest) {
@@ -11,19 +13,22 @@ export async function POST(req: NextRequest) {
 
     const supabase = await createClient()
 
+    // "Solicitou Ajuste" fica como está: copiar o link não reenvia um ajuste ainda não feito
+    await markSentToClient(supabase, [productionId], ['Planejamento', 'Captação', 'Edição'])
+
     if (regenerate) {
       await supabase.from('approval_links').delete().eq('production_id', productionId)
     } else {
       // Verifica se já existe link ativo
       const { data: existing } = await supabase
         .from('approval_links')
-        .select('token')
+        .select('*')
         .eq('production_id', productionId)
         .order('created_at', { ascending: false })
         .limit(1)
         .single()
 
-      if (existing?.token) {
+      if (existing?.token && !isLinkExpired(existing)) {
         const base = process.env.NEXT_PUBLIC_APP_URL || 'https://dashboard.impulsionaimarketing.com.br'
         return NextResponse.json({ url: `${base}/aprovacao/${existing.token}` })
       }
