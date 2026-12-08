@@ -22,7 +22,24 @@ export type PublicProduction = {
 }
 
 // ─── Buscar os conteúdos de um link de aprovação ──────────────────────────────
-export type LinkProduction = PublicProduction & { adjustment: string | null }
+export type LinkProduction = PublicProduction & { adjustment: string | null; approved_by?: string | null }
+
+// Quem aprovou cada conteúdo (RPC SECURITY DEFINER, porque production_approvals
+// não tem leitura pela chave pública). Sem a função no banco, volta vazio.
+async function getApprovalAuthors(supabase: any, ids: string[]): Promise<Map<string, string>> {
+  const authors = new Map<string, string>()
+  if (ids.length === 0) return authors
+  const { data, error } = await supabase.rpc('get_approval_authors', { p_ids: ids })
+  if (error) {
+    console.error('[approval] get_approval_authors:', error.message)
+    return authors
+  }
+  for (const row of (data as any[]) || []) {
+    const name = (row.approved_by as string)?.trim()
+    if (row.production_id && name) authors.set(row.production_id, name)
+  }
+  return authors
+}
 
 export type ApprovalLinkData =
   | { state: 'ok'; productions: LinkProduction[] }
@@ -76,6 +93,8 @@ export async function getApprovalByToken(token: string): Promise<ApprovalLinkDat
     if (comment) adjustments.set(row.production_id, comment)
   }
 
+  const authors = await getApprovalAuthors(supabase, productionIds)
+
   const mapped: LinkProduction[] = productions.map((p: any) => {
     const files: PublicProductionFile[] = Array.isArray(p.production_files)
       ? [...p.production_files]
@@ -100,6 +119,7 @@ export async function getApprovalByToken(token: string): Promise<ApprovalLinkDat
       video_url: files[0]?.url || null,
       files,
       adjustment: adjustments.get(p.id) ?? null,
+      approved_by: authors.get(p.id) ?? null,
     }
   })
 
@@ -119,6 +139,7 @@ export type ClientApprovalComment = {
 export type ClientPortalProduction = PublicProduction & {
   post_date_raw: string | null
   adjustments: ClientApprovalComment[]
+  approved_by: string | null
 }
 
 export type ClientPortalData = {
@@ -146,7 +167,7 @@ export async function getClientPortalData(clientId: string): Promise<ClientPorta
   if (clientError || !client) return null
 
   // Só interessam ao cliente os conteúdos que passaram/estão no fluxo de aprovação.
-  const RELEVANT_STATUSES = ['Aprovação da Ideia', 'Aprovação do Cliente', 'Solicitou Ajuste', 'Aprovado', 'Captação', 'Programado']
+  const RELEVANT_STATUSES = ['Aprovação da Ideia', 'Aprovação do Cliente', 'Solicitou Ajuste', 'Aprovado', 'Captação', 'Programado', 'Publicado']
 
   // IMPORTANTE: não embutir production_comments/production_approvals aqui.
   // Essas tabelas têm RLS sem política de SELECT para anon, então o embed do
@@ -185,6 +206,8 @@ export async function getClientPortalData(clientId: string): Promise<ClientPorta
     for (const r of feedbackRows as any[]) {
       const text = (r.comment as string)?.trim()
       if (!r.production_id || !text) continue
+      // Só o que o cliente pediu (comentários da equipe ficam de fora)
+      if (r.is_client === false) continue
       const list = commentsByProduction.get(r.production_id) ?? []
       // Deduplica o mesmo texto (gravado em comments e approvals)
       if (list.some((c) => c.comment.toLowerCase() === text.toLowerCase())) continue
@@ -196,6 +219,8 @@ export async function getClientPortalData(clientId: string): Promise<ClientPorta
       commentsByProduction.set(r.production_id, list)
     }
   }
+
+  const authors = await getApprovalAuthors(supabase, (productions || []).map((p: any) => p.id))
 
   const mapped: ClientPortalProduction[] = (productions || []).map((p: any) => {
     const files: PublicProductionFile[] = Array.isArray(p.production_files)
@@ -228,6 +253,7 @@ export async function getClientPortalData(clientId: string): Promise<ClientPorta
       video_url: files[0]?.url || null,
       files,
       adjustments,
+      approved_by: authors.get(p.id) ?? null,
     }
   })
 

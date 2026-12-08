@@ -92,6 +92,7 @@ export async function notifyDemandAssigned(demand: {
 export async function notifyClientDecisions(
   tag: string,
   decisions: { productionId: string; approved: boolean }[],
+  author?: string,
 ): Promise<void> {
   if (decisions.length === 0) return
   try {
@@ -138,7 +139,7 @@ export async function notifyClientDecisions(
       await notifyUser(userId, {
         type: total.changes ? 'client_changes' : 'client_approved',
         title: total.changes ? 'Cliente pediu ajustes ✏️' : 'Cliente aprovou ✅',
-        body: [summary, client?.name].filter(Boolean).join(' · '),
+        body: [summary, client?.name, author && author !== 'Cliente' ? `por ${author}` : ''].filter(Boolean).join(' · '),
         url: '/producao',
         tag,
       })

@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
       decided.push({ productionId, approved })
     }
 
-    await notifyClientDecisions(token ? `aprovacao-${token}` : `aprovacao-${clientId}`, decided)
+    await notifyClientDecisions(token ? `aprovacao-${token}` : `aprovacao-${clientId}`, decided, author)
 
     return NextResponse.json({ results })
   } catch (error) {
