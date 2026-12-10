@@ -51,6 +51,17 @@ export function ApprovalClient({
   const [done, setDone] = useState({ approved: 0, changes: 0 })
   const [nameError, setNameError] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
+  const [light, setLight] = useState(false)
+
+  // A qualidade escolhida também fica guardada no aparelho
+  useEffect(() => {
+    setLight(window.localStorage.getItem('aprovacao-qualidade') === 'leve')
+  }, [])
+
+  const chooseQuality = (value: boolean) => {
+    setLight(value)
+    window.localStorage.setItem('aprovacao-qualidade', value ? 'leve' : 'alta')
+  }
 
   // Lembra o nome neste aparelho para a próxima visita
   useEffect(() => {
@@ -254,6 +265,30 @@ export function ApprovalClient({
       </header>
 
       <main className="mx-auto max-w-[430px] space-y-4 px-4 py-4">
+        {list.length > 0 && (
+          <div className="flex items-center justify-end gap-2 text-xs text-neutral-600">
+            <span>Qualidade da visualização</span>
+            <div className="flex rounded-full bg-white p-0.5 font-semibold">
+              {(
+                [
+                  [false, 'Alta'],
+                  [true, 'Leve'],
+                ] as const
+              ).map(([value, text]) => (
+                <button
+                  key={text}
+                  type="button"
+                  aria-pressed={light === value}
+                  onClick={() => chooseQuality(value)}
+                  className={cn('rounded-full px-3 py-1.5', light === value && 'bg-[#111] text-white')}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {tab === 'pending' && pending.length > 0 && (
           <div className="rounded-2xl bg-white p-4">
             <label htmlFor="nome-aprovador" className="text-sm font-semibold">
@@ -308,6 +343,7 @@ export function ApprovalClient({
           <ProductionCard
             key={production.id}
             production={production}
+            light={light}
             position={`${index + 1} de ${list.length}`}
             draft={draftOf(production.id)}
             saving={saving.has(production.id)}
@@ -364,6 +400,7 @@ export function ApprovalClient({
 
 function ProductionCard({
   production,
+  light,
   position,
   draft,
   saving,
@@ -372,6 +409,7 @@ function ProductionCard({
   onSendAdjustment,
 }: {
   production: LinkProduction
+  light: boolean
   position: string
   draft: Draft
   saving: boolean
@@ -454,7 +492,7 @@ function ProductionCard({
         </p>
       )}
 
-      <MediaCarousel items={media} alt={production.title} aspectClassName={isVideo ? 'aspect-[9/16]' : 'aspect-[4/5]'} />
+      <MediaCarousel items={media} light={light} alt={production.title} aspectClassName={isVideo ? 'aspect-[9/16]' : 'aspect-[4/5]'} />
       {media.length > 1 && (
         <p className="pt-2 text-center text-xs text-neutral-500">
           {hasCover ? 'Capa primeiro. Arraste para ver o vídeo' : 'Arraste para o lado para ver as outras'}

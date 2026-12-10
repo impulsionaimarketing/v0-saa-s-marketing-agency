@@ -16,8 +16,16 @@ function isVideoType(media: CarouselMedia): boolean {
   return /\.(mp4|mov|webm|m4v)$/i.test(media.url)
 }
 
+// A versão leve fica ao lado do original: <arquivo>_leve.jpg ou <arquivo>_leve.mp4
+// (geradas por entregas/leves.py). Se não existir, o slide volta para o original.
+function lightUrl(media: CarouselMedia): string {
+  return media.url.replace(/\.[a-z0-9]+$/i, isVideoType(media) ? '_leve.mp4' : '_leve.jpg')
+}
+
 interface MediaCarouselProps {
   items: CarouselMedia[]
+  /** Mostra a versão leve (menor) de cada mídia, quando existir. */
+  light?: boolean
   alt: string
   /** Tailwind aspect ratio class applied to the viewport. */
   aspectClassName?: string
@@ -32,6 +40,7 @@ interface MediaCarouselProps {
 
 export function MediaCarousel({
   items,
+  light = false,
   alt,
   aspectClassName = 'aspect-square',
   className,
@@ -41,6 +50,7 @@ export function MediaCarousel({
 }: MediaCarouselProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [noLight, setNoLight] = useState<Set<string>>(new Set())
 
   const scrollToIndex = useCallback((index: number) => {
     const container = scrollRef.current
@@ -83,14 +93,20 @@ export function MediaCarousel({
         onScroll={handleScroll}
         className="flex w-full snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {items.map((media, index) => (
+        {items.map((media, index) => {
+          const useLight = light && !noLight.has(media.url)
+          const src = useLight ? lightUrl(media) : media.url
+          const fallback = useLight ? () => setNoLight((prev) => new Set(prev).add(media.url)) : undefined
+          return (
           <div
             key={`${media.url}-${index}`}
             className={cn('relative w-full shrink-0 snap-center', aspectClassName)}
           >
             {isVideoType(media) ? (
               <video
-                src={media.url}
+                key={src}
+                src={src}
+                onError={fallback}
                 className={cn('h-full w-full', fitClass)}
                 controls
                 playsInline
@@ -99,14 +115,21 @@ export function MediaCarousel({
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={media.url || '/placeholder.svg'}
+                key={src}
+                ref={(img) => {
+                  // erro que aconteceu antes de a página ficar interativa
+                  if (img?.complete && img.naturalWidth === 0) fallback?.()
+                }}
+                onError={fallback}
+                src={src || '/placeholder.svg'}
                 alt={`${alt} ${index + 1}`}
                 className={cn('h-full w-full', fitClass)}
               />
             )}
             {renderSlideOverlay?.(index)}
           </div>
-        ))}
+          )
+        })}
       </div>
 
       {hasMultiple && (
