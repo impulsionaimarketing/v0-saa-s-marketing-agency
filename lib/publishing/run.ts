@@ -2,6 +2,7 @@
 // O site não guarda token do Meta: as chamadas passam pelo fluxo "Instagram - publicar" do n8n.
 
 import { createClient } from "@/lib/supabase/server"
+import { followUpStory, isStoryCancelled } from "./story-queue"
 import { advancePublication, signatureMatches, type EnginePublication, type Graph, type Patch } from "./engine"
 
 const GRAPH_WEBHOOK = "https://n8n.impulsionaimarketing.com.br/webhook/instagram/graph"
@@ -62,6 +63,12 @@ export async function runPublishingTick(onlyId?: string): Promise<TickResult> {
     const lockedUntil = row.publish_state?.lock_until
     if (lockedUntil && new Date(lockedUntil).getTime() > Date.now()) continue
 
+    // Story de um agendamento pausado ou excluído não sai
+    if (row.status === "agendada" && (await isStoryCancelled(row))) {
+      await supabase.from("publications").delete().eq("id", row.id).eq("status", "agendada")
+      continue
+    }
+
     // Trava: só uma rodada ganha a linha (a condição em updated_at falha para as outras)
     let claim = supabase
       .from("publications")
@@ -85,13 +92,16 @@ export async function runPublishingTick(onlyId?: string): Promise<TickResult> {
     }
 
     let refusal: string | null = null
+    let trusted = true
     if (!signatureMatches(p, row.signature, secret)) {
+      trusted = false
       refusal = "Agendamento não reconhecido. Abra a publicação, confira e agende de novo."
     } else if (row.status === "agendada" && Date.now() - new Date(row.scheduled_at).getTime() > MAX_DELAY_MS) {
       refusal = "O horário passou há mais de 12 horas. Escolha uma nova data."
     }
     if (refusal) {
       await save({ status: "falhou", publish_state: null, error_message: refusal })
+      if (trusted) await followUpStory(row)
       result.failed++
       continue
     }
@@ -106,6 +116,7 @@ export async function runPublishingTick(onlyId?: string): Promise<TickResult> {
       } else await save(patch)
     })
     if (outcome === "processing") await save({ status: "publicando", publish_state: { ...(state || {}), lock_until: null } })
+    if (outcome !== "processing") await followUpStory(row)
     result[outcome]++
   }
   return result

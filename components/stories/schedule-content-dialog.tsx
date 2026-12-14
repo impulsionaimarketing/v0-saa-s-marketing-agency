@@ -85,8 +85,8 @@ export function ScheduleContentDialog({
       })
       toast.success(count > 1 ? "Mídias programadas." : "Mídia programada.")
       onClose()
-    } catch {
-      toast.error("Erro ao programar.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao programar.")
     } finally {
       setSaving(false)
     }

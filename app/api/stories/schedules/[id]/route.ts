@@ -21,7 +21,7 @@ export async function PATCH(
     return NextResponse.json(schedule)
   } catch (error) {
     console.error("[v0] Error in PATCH /api/stories/schedules/[id]:", error)
-    return NextResponse.json({ error: "Falha ao atualizar agendamento" }, { status: 500 })
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao atualizar agendamento" }, { status: 500 })
   }
 }
 
@@ -52,7 +52,7 @@ export async function POST(
     return NextResponse.json({ error: "Ação inválida" }, { status: 400 })
   } catch (error) {
     console.error("[v0] Error in POST /api/stories/schedules/[id]:", error)
-    return NextResponse.json({ error: "Falha na ação do agendamento" }, { status: 500 })
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Falha na ação do agendamento" }, { status: 500 })
   }
 }
 
@@ -66,6 +66,6 @@ export async function DELETE(
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("[v0] Error in DELETE /api/stories/schedules/[id]:", error)
-    return NextResponse.json({ error: "Falha ao excluir agendamento" }, { status: 500 })
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao excluir agendamento" }, { status: 500 })
   }
 }

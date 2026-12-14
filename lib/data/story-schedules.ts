@@ -2,6 +2,7 @@
 
 import { createClient as createSupabaseClient } from "@/lib/supabase/server"
 import { computeNextExecution, computeEndDate } from "@/lib/stories/schedule-utils"
+import { queueStory, unqueueStory } from "@/lib/publishing/story-queue"
 import type {
   StorySchedule,
   CreateStoryScheduleInput,
@@ -80,7 +81,14 @@ export async function createStorySchedule(
   try {
     const supabase = await createSupabaseClient()
 
-    // Remove agendamentos ativos anteriores desta mídia
+    // Remove agendamentos ativos anteriores desta mídia (e o envio já na fila)
+    const previous = await supabase
+      .from("story_schedules")
+      .select("id")
+      .eq("content_id", input.content_id)
+      .in("status", ["scheduled", "paused"])
+    for (const old of previous.data || []) await unqueueStory(old.id)
+
     await supabase
       .from("story_schedules")
       .delete()
@@ -125,6 +133,11 @@ export async function createStorySchedule(
       console.error("[v0] Error creating story schedule:", error)
       throw new Error(error.message)
     }
+    const problem = await queueStory(data.id)
+    if (problem) {
+      await supabase.from("story_schedules").delete().eq("id", data.id)
+      throw new Error(problem)
+    }
     return mapRow(data)
   } catch (error) {
     console.error("[v0] Error creating story schedule:", error)
@@ -155,6 +168,7 @@ export async function updateStorySchedule(
         execution_mode: config.execution_mode,
         next_execution: nextExecution,
         status: "scheduled",
+        enabled: true,
       })
       .eq("id", id)
       .select(SELECT_WITH_JOINS)
@@ -164,6 +178,7 @@ export async function updateStorySchedule(
       console.error("[v0] Error updating story schedule:", error)
       throw new Error(error.message)
     }
+    await requeue(id)
     return mapRow(data)
   } catch (error) {
     console.error("[v0] Error updating story schedule:", error)
@@ -177,9 +192,15 @@ export async function setStoryScheduleStatus(
 ): Promise<StorySchedule | null> {
   try {
     const supabase = await createSupabaseClient()
+    const changes: Record<string, unknown> = { status, enabled: status === "scheduled" }
+    // Ao retomar, o horário antigo já passou: calcula a partir de agora
+    if (status === "scheduled") {
+      const current = await getStoryScheduleById(id)
+      if (current) changes.next_execution = computeNextExecution(current)
+    }
     const { data, error } = await supabase
       .from("story_schedules")
-      .update({ status, enabled: status === "scheduled" })
+      .update(changes)
       .eq("id", id)
       .select(SELECT_WITH_JOINS)
       .single()
@@ -188,11 +209,23 @@ export async function setStoryScheduleStatus(
       console.error("[v0] Error updating schedule status:", error)
       throw new Error(error.message)
     }
+    if (status === "scheduled") await requeue(id)
+    else await unqueueStory(id)
     return mapRow(data)
   } catch (error) {
     console.error("[v0] Error updating schedule status:", error)
     throw error
   }
+}
+
+// Troca o envio na fila. Se não der para enviar, o agendamento fica pausado (não "Ativo" à toa).
+async function requeue(id: string) {
+  await unqueueStory(id)
+  const problem = await queueStory(id)
+  if (!problem) return
+  const supabase = await createSupabaseClient()
+  await supabase.from("story_schedules").update({ status: "paused", enabled: false }).eq("id", id)
+  throw new Error(problem)
 }
 
 // Duplica um agendamento existente (recalcula next_execution)
@@ -232,6 +265,7 @@ export async function deleteStorySchedule(id: string): Promise<void> {
         "Nenhuma linha removida ao excluir o agendamento. Verifique as permissões (RLS/GRANT) de DELETE na tabela story_schedules.",
       )
     }
+    await unqueueStory(id)
   } catch (error) {
     console.error("[v0] Error deleting story schedule:", error)
     throw error

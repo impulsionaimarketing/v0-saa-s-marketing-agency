@@ -9,22 +9,28 @@ function parseTimeParts(time: string): { h: number; m: number } {
   return { h: Number.isFinite(h) ? h : 8, m: Number.isFinite(m) ? m : 0 }
 }
 
-// Cria um Date a partir de "YYYY-MM-DD" (data local, meia-noite)
+// O horário digitado na tela é o da Bahia (UTC-3, sem horário de verão), mas o servidor
+// roda em UTC. As contas são feitas num "relógio da Bahia" guardado nos campos UTC.
+const BAHIA_OFFSET_MS = 3 * 3600 * 1000
+const toBahia = (date: Date) => new Date(date.getTime() - BAHIA_OFFSET_MS)
+const fromBahia = (wall: Date) => new Date(wall.getTime() + BAHIA_OFFSET_MS).toISOString()
+
+// Cria um Date a partir de "YYYY-MM-DD" (meia-noite no relógio da Bahia)
 function parseDate(dateStr: string): Date {
   const [y, mo, d] = dateStr.split("-").map((v) => Number.parseInt(v, 10))
-  return new Date(y, (mo || 1) - 1, d || 1, 0, 0, 0, 0)
+  return new Date(Date.UTC(y, (mo || 1) - 1, d || 1))
 }
 
 function atTime(date: Date, time: string): Date {
   const { h, m } = parseTimeParts(time)
   const result = new Date(date)
-  result.setHours(h, m, 0, 0)
+  result.setUTCHours(h, m, 0, 0)
   return result
 }
 
 function addDays(date: Date, days: number): Date {
   const result = new Date(date)
-  result.setDate(result.getDate() + days)
+  result.setUTCDate(result.getUTCDate() + days)
   return result
 }
 
@@ -32,8 +38,9 @@ function addDays(date: Date, days: number): Date {
 // Retorna ISO string ou null (ex.: weekdays sem dias marcados).
 export function computeNextExecution(
   config: ScheduleConfigInput,
-  from: Date = new Date(),
+  now: Date = new Date(),
 ): string | null {
+  const from = toBahia(now)
   const start = parseDate(config.start_date)
   // Ponto de partida: nunca antes da data inicial
   const floor = start.getTime() > from.getTime() ? start : from
@@ -43,7 +50,7 @@ export function computeNextExecution(
     if (candidate.getTime() <= from.getTime()) {
       candidate = atTime(addDays(floor, 1), config.execution_time)
     }
-    return candidate.toISOString()
+    return fromBahia(candidate)
   }
 
   if (config.frequency_type === "interval") {
@@ -55,7 +62,7 @@ export function computeNextExecution(
       candidate = atTime(addDays(candidate, step), config.execution_time)
       guard++
     }
-    return candidate.toISOString()
+    return fromBahia(candidate)
   }
 
   if (config.frequency_type === "weekdays") {
@@ -65,8 +72,8 @@ export function computeNextExecution(
     for (let i = 0; i < 14; i++) {
       const day = addDays(floor, i)
       const candidate = atTime(day, config.execution_time)
-      if (weekdays.includes(candidate.getDay()) && candidate.getTime() > from.getTime()) {
-        return candidate.toISOString()
+      if (weekdays.includes(candidate.getUTCDay()) && candidate.getTime() > from.getTime()) {
+        return fromBahia(candidate)
       }
     }
     return null
@@ -79,8 +86,8 @@ export function computeNextExecution(
 export function computeEndDate(startDate: string, totalWeeks?: number | null): string | null {
   if (!totalWeeks || totalWeeks <= 0) return null
   const end = addDays(parseDate(startDate), totalWeeks * 7)
-  const y = end.getFullYear()
-  const m = String(end.getMonth() + 1).padStart(2, "0")
-  const d = String(end.getDate()).padStart(2, "0")
+  const y = end.getUTCFullYear()
+  const m = String(end.getUTCMonth() + 1).padStart(2, "0")
+  const d = String(end.getUTCDate()).padStart(2, "0")
   return `${y}-${m}-${d}`
 }

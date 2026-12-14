@@ -78,8 +78,8 @@ export function EditScheduleDialog({ open, schedule, onClose, onSave }: EditSche
       })
       toast.success("Agendamento atualizado.")
       onClose()
-    } catch {
-      toast.error("Erro ao atualizar agendamento.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao atualizar agendamento.")
     } finally {
       setSaving(false)
     }

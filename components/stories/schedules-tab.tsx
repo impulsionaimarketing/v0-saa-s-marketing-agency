@@ -120,8 +120,8 @@ export function SchedulesTab({
       await onAction(schedule.id, status === "paused" ? "resume" : "pause")
       toast.success(status === "paused" ? "Agendamento retomado." : "Agendamento pausado.")
       setDetail(null)
-    } catch {
-      toast.error("Erro ao atualizar agendamento.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao atualizar agendamento.")
     }
   }
 

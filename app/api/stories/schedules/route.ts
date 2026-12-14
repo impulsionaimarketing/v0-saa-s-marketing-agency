@@ -51,6 +51,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(schedule, { status: 201 })
   } catch (error) {
     console.error("[v0] Error in POST /api/stories/schedules:", error)
-    return NextResponse.json({ error: "Falha ao criar agendamento" }, { status: 500 })
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao criar agendamento" }, { status: 500 })
   }
 }

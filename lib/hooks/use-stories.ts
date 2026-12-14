@@ -1,5 +1,6 @@
 "use client"
 
+import { toJpeg } from "@/components/publications/to-jpeg"
 import { useCallback, useEffect, useState } from "react"
 import type {
   StoryContent,
@@ -112,6 +113,8 @@ export function useStories(companyId: string | null) {
   const uploadContent = useCallback(
     async (file: File, folderId: string | null = null) => {
       if (!companyId) return
+      // O Instagram só aceita imagem JPG
+      file = await toJpeg(file)
       const uploadRes = await fetch(
         `/api/stories/upload?filename=${encodeURIComponent(file.name)}`,
         { method: "POST", headers: { "content-type": file.type }, body: file },
@@ -320,7 +323,11 @@ export function useStories(companyId: string | null) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ company_id: companyId, content_id: contentId, ...config }),
       })
-      if (!res.ok) throw new Error("Falha ao criar agendamento")
+      if (!res.ok) {
+        const problem = (await res.json().catch(() => null))?.error
+        await refreshSchedules()
+        throw new Error(problem || "Falha ao criar agendamento")
+      }
       await Promise.all([refreshSchedules(), refreshContents()])
     },
     [companyId, refreshSchedules, refreshContents],
@@ -334,7 +341,11 @@ export function useStories(companyId: string | null) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ company_id: companyId, contentIds, config }),
       })
-      if (!res.ok) throw new Error("Falha ao agendar conteúdos")
+      if (!res.ok) {
+        const problem = (await res.json().catch(() => null))?.error
+        await refreshSchedules()
+        throw new Error(problem || "Falha ao agendar conteúdos")
+      }
       await Promise.all([refreshSchedules(), refreshContents()])
     },
     [companyId, refreshSchedules, refreshContents],
@@ -347,7 +358,11 @@ export function useStories(companyId: string | null) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(config),
       })
-      if (!res.ok) throw new Error("Falha ao atualizar agendamento")
+      if (!res.ok) {
+        const problem = (await res.json().catch(() => null))?.error
+        await refreshSchedules()
+        throw new Error(problem || "Falha ao atualizar agendamento")
+      }
       await Promise.all([refreshSchedules(), refreshContents()])
     },
     [refreshSchedules, refreshContents],
@@ -360,7 +375,11 @@ export function useStories(companyId: string | null) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       })
-      if (!res.ok) throw new Error("Falha na ação do agendamento")
+      if (!res.ok) {
+        const problem = (await res.json().catch(() => null))?.error
+        await refreshSchedules()
+        throw new Error(problem || "Falha na ação do agendamento")
+      }
       await Promise.all([refreshSchedules(), refreshContents()])
     },
     [refreshSchedules, refreshContents],
