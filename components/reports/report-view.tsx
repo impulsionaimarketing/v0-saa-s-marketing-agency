@@ -1,5 +1,6 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { glossaryFor } from '@/lib/reports/glossary'
 import type { ReportSnapshot, ReportTotals } from '@/lib/data/client-reports'
 
 // Relatório em folha clara (igual no celular, no PDF e no link do cliente)
@@ -39,6 +40,13 @@ export function metricsFor(snapshot: ReportSnapshot): { main: Metric[]; extra: M
     { key: 'cpm', label: 'CPM', format: brl, upIsGood: null },
   ]
   return { main, extra }
+}
+
+// Explicação pequena abaixo do nome do dado
+function Help({ id, resultLabel }: { id: string; resultLabel?: string }) {
+  const g = glossaryFor(id, resultLabel)
+  if (!g) return null
+  return <span className="mt-0.5 block text-[11px] font-normal leading-snug text-neutral-400">{g.help}</span>
 }
 
 function Delta({ current, previous, upIsGood }: { current: number; previous: number; upIsGood: boolean | null }) {
@@ -150,6 +158,7 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
                     <Delta current={cur[m.key]} previous={prev[m.key]} upIsGood={m.upIsGood} />
                     <span className="text-[11px] text-neutral-400">vs. anterior</span>
                   </div>
+                  <Help id={`m:${m.key}`} resultLabel={snapshot.result_label} />
                 </div>
               ))}
             </div>
@@ -159,7 +168,7 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
           {extra.length > 0 && (
           <section className="mt-6">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">Detalhes</h2>
-            <ComparisonTable metrics={extra} current={cur} previous={prev} />
+            <ComparisonTable metrics={extra} current={cur} previous={prev} resultLabel={snapshot.result_label} />
           </section>
           )}
 
@@ -180,7 +189,7 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
                   <tbody>
                     {events.map((e) => (
                       <tr key={e.key} className="border-t border-neutral-100">
-                        <td className="px-3 py-2">{e.label}</td>
+                        <td className="px-3 py-2">{e.label}<Help id={`e:${e.key}`} /></td>
                         <td className="px-3 py-2 text-right font-medium">{num(e.current)}</td>
                         <td className="px-3 py-2 text-right text-neutral-500">{num(e.previous)}</td>
                         <td className="px-3 py-2 text-right"><Delta current={e.current} previous={e.previous} upIsGood={true} /></td>
@@ -199,7 +208,7 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
                 <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
                   {p.platform === 'google' ? 'Google Ads' : 'Meta Ads'}
                 </h2>
-                <ComparisonTable metrics={[...main, ...extra]} current={p.current} previous={p.previous} />
+                <ComparisonTable metrics={[...main, ...extra]} current={p.current} previous={p.previous} resultLabel={snapshot.result_label} />
               </section>
             ))}
         </>
@@ -213,8 +222,8 @@ export function ReportView({ title, snapshot }: { title: string; snapshot: Repor
 }
 
 function ComparisonTable({
-  metrics, current, previous,
-}: { metrics: Metric[]; current: ReportTotals; previous: ReportTotals }) {
+  metrics, current, previous, resultLabel,
+}: { metrics: Metric[]; current: ReportTotals; previous: ReportTotals; resultLabel?: string }) {
   return (
     <div className="overflow-hidden rounded-lg border border-neutral-200">
       <table className="w-full text-sm">
@@ -229,7 +238,7 @@ function ComparisonTable({
         <tbody>
           {metrics.map((m) => (
             <tr key={m.key} className="border-t border-neutral-100">
-              <td className="px-3 py-2">{m.label}</td>
+              <td className="px-3 py-2">{m.label}<Help id={`m:${m.key}`} resultLabel={resultLabel} /></td>
               <td className="px-3 py-2 text-right font-medium">{m.format(current[m.key])}</td>
               <td className="px-3 py-2 text-right text-neutral-500">{m.format(previous[m.key])}</td>
               <td className="px-3 py-2 text-right">

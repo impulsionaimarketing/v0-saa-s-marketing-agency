@@ -7,6 +7,7 @@ import { AppShell } from '@/components/layout/app-shell'
 import { ReportView } from '@/components/reports/report-view'
 import { ReportActions } from '@/components/reports/report-actions'
 import { ReportVisibility } from '@/components/reports/report-visibility'
+import { ReportWhatsApp } from '@/components/reports/report-whatsapp'
 import { getClientReportById } from '@/lib/data/client-reports'
 
 export const dynamic = 'force-dynamic'
@@ -29,6 +30,7 @@ export default async function RelatorioDetalhePage({ params }: { params: Promise
             </div>
             <ReportActions report={report} />
             <ReportVisibility report={report} />
+            <ReportWhatsApp report={report} />
             <div className="-mx-3 sm:mx-0">
               <ReportView title={report.title} snapshot={report.snapshot} />
             </div>
