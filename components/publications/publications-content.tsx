@@ -81,6 +81,15 @@ export function PublicationsContent() {
     return null
   }
 
+  // Grava e envia na hora. Vídeo termina nas rodadas seguintes (fica "Publicando")
+  const onPublishNow = async (p: PublicationInput) => {
+    const saved = await savePublication({ ...p, status: 'pronta' })
+    if (!saved.ok) return { error: saved.error || 'Erro ao salvar' }
+    const r = await publishNow(saved.id!).catch((err) => ({ ok: false, error: String(err?.message || err) }))
+    await load()
+    return { id: saved.id, error: r.ok ? undefined : r.error || 'Erro ao publicar' }
+  }
+
   const quick = async (e: React.MouseEvent, p: Publication, status: PublicationStatus) => {
     e.stopPropagation()
     if (status === 'agendada' && !p.scheduled_at) { setEditing(p); setOpen(true); return }
@@ -195,6 +204,7 @@ export function PublicationsContent() {
         open={open} onOpenChange={setOpen} item={editing}
         clients={clients} readyProductions={ready}
         onSave={onSave}
+        onPublishNow={onPublishNow}
         onDelete={async (id) => { await deletePublication(id); await load() }}
       />
     </div>

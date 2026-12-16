@@ -29,3 +29,11 @@ Criar uma publicação de imagem na conta da própria Impulsionaí, marcar **Pro
 - Horário perdido por mais de 12 horas não é publicado: vira **Falhou**.
 - Falha nunca é repetida sozinha, para não duplicar post.
 - O link da mídia (MinIO) precisa abrir sem login.
+
+## Collab, marcação e automação por pasta
+
+- Rodar `scripts/add-publications-options.sql` no Supabase antes de usar collab ou marcação.
+- Collab: até 3 perfis, em imagem, carrossel e Reels. O convidado precisa aceitar. Story não tem collab.
+- A automação por pasta usa a mesma fila das Publicações (`notes = folder:<automação>:<mídia>`).
+  Automações criadas antes só entram na fila depois de abrir a pasta e salvar a programação.
+- O fluxo antigo "Stories Automáticos" do n8n deve continuar desligado, para não duplicar envio.

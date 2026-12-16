@@ -1,8 +1,9 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import { listConnectedInstagram } from "@/lib/data/instagram-lookup"
 import { getProductions } from "@/lib/data/productions"
-import { signPublication, validateForInstagram } from "@/lib/publishing/engine"
+import { signPublication, validateForInstagram, type PublicationOptions } from "@/lib/publishing/engine"
 import { graphViaN8n, publishingSecret, runPublishingTick } from "@/lib/publishing/run"
 
 export type PublicationFormat = "reels" | "imagem" | "carrossel" | "story"
@@ -33,6 +34,7 @@ export interface Publication {
   post_url: string | null
   error_message: string | null
   notes: string | null
+  options?: PublicationOptions | null
   created_at: string
 }
 
@@ -51,7 +53,10 @@ export interface PublicationInput {
   scheduled_at?: string | null
   post_url?: string | null
   notes?: string | null
+  options?: PublicationOptions | null
 }
+
+const NO_OPTIONS_COLUMN = "Para usar collab e marcação, falta rodar scripts/add-publications-options.sql no Supabase."
 
 export interface ReadyProduction {
   id: string
@@ -97,9 +102,11 @@ export async function savePublication(input: PublicationInput): Promise<Result &
     return { ok: false, error: "Adicione o vídeo/imagem antes de marcar como pronta ou agendada." }
   }
 
+  let hadOptions = false
   if (input.id) {
-    const { data } = await supabase.from("publications").select("status").eq("id", input.id).maybeSingle()
+    const { data } = await supabase.from("publications").select("*").eq("id", input.id).maybeSingle()
     if (data?.status === "publicando") return { ok: false, error: "Esta publicação está sendo enviada agora. Aguarde terminar." }
+    hadOptions = !!data?.options
   }
   const id = input.id || crypto.randomUUID()
 
@@ -120,6 +127,10 @@ export async function savePublication(input: PublicationInput): Promise<Result &
     error_message: input.status === "falhou" ? undefined : null,
     updated_at: new Date().toISOString(),
   }
+  // A coluna só é tocada quando há o que gravar ou apagar
+  const hasOptions = !!(input.options?.collaborators?.length || input.options?.user_tags?.length)
+  if (hasOptions) payload.options = input.options
+  else if (hadOptions) payload.options = null
   if (input.status === "publicada") payload.published_at = new Date().toISOString()
   Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k])
 
@@ -130,12 +141,11 @@ export async function savePublication(input: PublicationInput): Promise<Result &
     payload.publish_state = null
   }
 
-  if (input.id) {
-    const { error } = await supabase.from("publications").update(payload).eq("id", input.id)
-    return error ? { ok: false, error: error.message } : { ok: true, id: input.id }
-  }
-  const { error } = await supabase.from("publications").insert({ ...payload, id })
-  return error ? { ok: false, error: error.message } : { ok: true, id }
+  const { error } = input.id
+    ? await supabase.from("publications").update(payload).eq("id", input.id)
+    : await supabase.from("publications").insert({ ...payload, id })
+  if (!error) return { ok: true, id }
+  return { ok: false, error: /'options' column|column .*options/i.test(error.message) ? NO_OPTIONS_COLUMN : error.message }
 }
 
 // Confere se dá para publicar e assina o agendamento
@@ -146,7 +156,7 @@ function sign(p: PublicationInput & { id: string }): { signature: string } | { e
     const signature = signPublication({
       id: p.id, client_id: p.client_id || null, instagram_account_id: p.instagram_account_id || null,
       format: p.format, caption: p.caption ?? null, media: p.media, cover_url: p.cover_url || null,
-      scheduled_at: p.scheduled_at || null,
+      scheduled_at: p.scheduled_at || null, options: p.options || null,
     }, publishingSecret())
     return { signature }
   } catch (e: any) {
@@ -265,4 +275,36 @@ export async function getClientInstagramAccounts(
   return list
     .filter((a) => a && a.username)
     .map((a) => ({ username: a.username, account_id: a.account_id || a.instagram_account_id || "" }))
+}
+
+export interface ProfileSuggestion {
+  username: string
+  name?: string | null
+}
+
+// @ sugeridos ao marcar ou convidar: já usados em publicações, dos clientes e das contas ligadas
+export async function getProfileSuggestions(): Promise<ProfileSuggestion[]> {
+  const supabase = await createClient()
+  const [used, clients, connected] = await Promise.all([
+    supabase.from("publications").select("*").order("created_at", { ascending: false }).limit(200),
+    supabase.from("clients").select("name, instagram_accounts"),
+    listConnectedInstagram().catch(() => ({ accounts: [] as { username: string | null; name: string | null }[] })),
+  ])
+  const found = new Map<string, ProfileSuggestion>()
+  const add = (raw: unknown, name?: string | null) => {
+    const username = String(raw || "").replace(/^@/, "").toLowerCase()
+    if (!username) return
+    const current = found.get(username)
+    if (!current) found.set(username, { username, name: name ?? null })
+    else if (!current.name && name) current.name = name
+  }
+  // os já usados primeiro
+  for (const row of (used.data || []) as any[]) {
+    for (const u of [...(row.options?.collaborators || []), ...(row.options?.user_tags || [])]) add(u)
+  }
+  for (const c of (clients.data || []) as any[]) {
+    for (const a of (c.instagram_accounts as any[]) || []) add(a?.username, c.name)
+  }
+  for (const a of connected.accounts) add(a.username, a.name)
+  return [...found.values()]
 }

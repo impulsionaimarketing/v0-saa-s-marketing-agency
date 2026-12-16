@@ -1,6 +1,7 @@
 "use client"
 
 import { toJpeg } from "@/components/publications/to-jpeg"
+import { uploadFile } from "@/lib/upload-client"
 import { useCallback, useEffect, useState } from "react"
 import type {
   StoryContent,
@@ -115,12 +116,11 @@ export function useStories(companyId: string | null) {
       if (!companyId) return
       // O Instagram só aceita imagem JPG
       file = await toJpeg(file)
-      const uploadRes = await fetch(
-        `/api/stories/upload?filename=${encodeURIComponent(file.name)}`,
-        { method: "POST", headers: { "content-type": file.type }, body: file },
-      )
-      if (!uploadRes.ok) throw new Error("Falha no upload")
-      const { url } = await uploadRes.json()
+      if (file.type.startsWith("video") && file.size > 100 * 1024 * 1024) {
+        throw new Error(`"${file.name}" passa de 100 MB, o limite do Instagram para vídeo em Story.`)
+      }
+      // Vai direto ao armazenamento: pelo servidor da Vercel o limite é de ~4,5 MB
+      const { url } = await uploadFile(file, "/api/stories/upload-token")
 
       const type = file.type.startsWith("video") ? "video" : "image"
       const payload: CreateStoryContentInput = {
@@ -294,8 +294,9 @@ export function useStories(companyId: string | null) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ company_id: companyId, folder_id: folderId, ...config }),
       })
-      if (!res.ok) throw new Error("Falha ao salvar programação da pasta")
+      const failure = res.ok ? null : (await res.json().catch(() => null))?.error
       await refreshAutomations()
+      if (!res.ok) throw new Error(failure || "Falha ao salvar programação da pasta")
     },
     [companyId, refreshAutomations],
   )

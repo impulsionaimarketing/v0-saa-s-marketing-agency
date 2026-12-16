@@ -21,7 +21,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Loader2, Save, Trash2 } from "lucide-react"
+import { CalendarClock, ListOrdered, Loader2, Save, Shuffle, Trash2 } from "lucide-react"
+import { computeNextExecution } from "@/lib/stories/schedule-utils"
 import { toast } from "sonner"
 import {
   WEEKDAY_LABELS,
@@ -111,8 +112,8 @@ export function ScheduleFolderDialog({
       })
       toast.success("Programação da pasta salva.")
       onClose()
-    } catch {
-      toast.error("Erro ao salvar a programação da pasta.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao salvar a programação da pasta.")
     } finally {
       setSaving(false)
     }
@@ -131,6 +132,31 @@ export function ScheduleFolderDialog({
       setRemoving(false)
     }
   }
+
+  // Só para mostrar na tela quando sai o próximo
+  const now = new Date()
+  // mesma regra da fila: "a cada X dias" conta do último envio
+  const lastSent = frequencyType === "interval" ? automation?.last_execution : null
+  const next = enabled
+    ? computeNextExecution({
+        frequency_type: frequencyType === "interval" && !lastSent ? "daily" : frequencyType,
+        interval_days: frequencyValue,
+        weekdays,
+        execution_time: executionTime,
+        start_date: new Date((lastSent ? new Date(lastSent) : now).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10),
+        execution_mode: "sequential",
+      }, now)
+    : null
+  const nextLabel = !enabled
+    ? "Pausada: nada será publicado."
+    : next
+      ? `Próximo envio: ${new Date(next).toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" })}`
+      : "Escolha ao menos um dia da semana."
+
+  const option = (active: boolean) =>
+    `flex flex-col items-center gap-1 rounded-lg border px-2 py-3 text-center text-sm font-medium transition-colors ${
+      active ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted/60"
+    }`
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -187,39 +213,33 @@ export function ScheduleFolderDialog({
 
           {/* Tipo de publicação */}
           <div className="space-y-2">
-            <Label>Tipo de publicação</Label>
-            <Select value={publishMode} onValueChange={(v) => setPublishMode(v as StoryPublishMode)}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="random">Aleatória</SelectItem>
-                <SelectItem value="sequential">Sequencial</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              {publishMode === "random"
-                ? "Escolhe uma mídia ativa da pasta aleatoriamente a cada publicação."
-                : "Publica as mídias ativas da pasta em ordem de cadastro."}
-            </p>
+            <Label>Ordem das mídias</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                ["random", "Aleatória", "Sorteia uma a cada envio", Shuffle],
+                ["sequential", "Sequencial", "Na ordem da pasta", ListOrdered],
+              ] as const).map(([value, title, hint, Icon]) => (
+                <button key={value} type="button" aria-pressed={publishMode === value}
+                  onClick={() => setPublishMode(value)} className={option(publishMode === value)}>
+                  <Icon className={`h-5 w-5 ${publishMode === value ? "text-primary" : ""}`} />
+                  {title}
+                  <span className="text-xs font-normal text-muted-foreground">{hint}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Frequência */}
           <div className="space-y-2">
             <Label>Frequência</Label>
-            <Select
-              value={frequencyType}
-              onValueChange={(v) => setFrequencyType(v as StoryFrequencyType)}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="daily">Todos os dias</SelectItem>
-                <SelectItem value="interval">A cada X dias</SelectItem>
-                <SelectItem value="weekdays">Dias específicos da semana</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="grid grid-cols-3 gap-2">
+              {([["daily", "Todo dia"], ["interval", "A cada X dias"], ["weekdays", "Dias da semana"]] as const).map(([value, title]) => (
+                <button key={value} type="button" aria-pressed={frequencyType === value}
+                  onClick={() => setFrequencyType(value)} className={option(frequencyType === value)}>
+                  {title}
+                </button>
+              ))}
+            </div>
 
             {frequencyType === "interval" && (
               <div className="flex items-center gap-2 pt-2">
@@ -271,7 +291,7 @@ export function ScheduleFolderDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="folder-daily-limit">Limite diário</Label>
+              <Label htmlFor="folder-daily-limit">Stories por envio</Label>
               <Input
                 id="folder-daily-limit"
                 type="number"
@@ -281,8 +301,12 @@ export function ScheduleFolderDialog({
                 onChange={(e) => setDailyLimit(Math.max(1, Number(e.target.value)))}
                 className="w-full"
               />
-              <p className="text-xs text-muted-foreground">{dailyLimit} story(ies) por dia</p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-2.5 text-sm">
+            <CalendarClock className="h-4 w-4 shrink-0 text-primary" />
+            <span>{nextLabel}</span>
           </div>
         </div>
 

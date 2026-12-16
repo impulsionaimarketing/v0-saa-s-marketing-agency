@@ -35,7 +35,8 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json(automation)
   } catch (error) {
     console.error("[v0] Error in PUT /api/stories/automation:", error)
-    return NextResponse.json({ error: "Falha ao salvar automação" }, { status: 500 })
+    const message = error instanceof Error ? error.message : "Falha ao salvar automação"
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }
 

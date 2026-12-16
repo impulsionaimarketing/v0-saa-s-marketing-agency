@@ -21,6 +21,22 @@ export interface PublishState {
   lock_until?: string | null
 }
 
+/** Perfis que vão junto: convite de collab e marcações (só o @, sem a arroba). */
+export interface PublicationOptions {
+  collaborators?: string[]
+  user_tags?: string[]
+}
+
+// Na imagem o Instagram exige a posição de cada marcação: distribui na parte de baixo
+function userTags(names: string[], withPosition: boolean): string {
+  return JSON.stringify(
+    names.map((username, i) => ({
+      username,
+      ...(withPosition ? { x: Number(((i + 1) / (names.length + 1)).toFixed(3)), y: 0.8 } : {}),
+    })),
+  )
+}
+
 export interface EnginePublication {
   id: string
   client_id: string | null
@@ -31,6 +47,7 @@ export interface EnginePublication {
   cover_url: string | null
   scheduled_at: string | null
   publish_state: PublishState | null
+  options?: PublicationOptions | null
 }
 
 export interface Patch {
@@ -49,7 +66,15 @@ export function validateForInstagram(p: {
   format: EnginePublication["format"]
   media: EnginePublication["media"]
   caption?: string | null
+  options?: PublicationOptions | null
 }): string | null {
+  const collaborators = p.options?.collaborators || []
+  const tags = p.options?.user_tags || []
+  if ([...collaborators, ...tags].some((n) => !/^[a-z0-9._]{1,30}$/i.test(n))) return "Confira os @: use só letras, números, ponto e sublinhado."
+  if (collaborators.length && p.format === "story") return "Story não aceita collab. Use a marcação de perfil."
+  if (collaborators.length > 3) return "O Instagram aceita no máximo 3 perfis em collab."
+  if (tags.length > 20) return "Marque no máximo 20 perfis."
+  if (tags.length && p.format === "carrossel" && !p.media.some((m) => m.type === "image")) return "No carrossel, a marcação vai na primeira imagem: inclua ao menos uma."
   if (!p.instagram_account_id) return "Escolha uma conta de Instagram com ID cadastrado no cliente."
   if (!p.media.length) return "Adicione o vídeo/imagem antes de agendar."
   if (p.media.some((m) => !/^https:\/\//i.test(m.url))) return "A mídia precisa ter um link público https."
@@ -74,6 +99,10 @@ export function signPublication(p: Omit<EnginePublication, "publish_state">, sec
     p.media.map((m) => [m.url, m.type]),
     p.cover_url || "",
     p.scheduled_at ? new Date(p.scheduled_at).getTime() : 0,
+    // só entra quando existe, para não invalidar o que já estava agendado
+    ...(p.options?.collaborators?.length || p.options?.user_tags?.length
+      ? [[p.options.collaborators || [], p.options.user_tags || []]]
+      : []),
   ])
   return createHmac("sha256", secret).update(data).digest("hex")
 }
@@ -94,14 +123,20 @@ async function createContainers(p: EnginePublication, graph: Graph): Promise<Pub
   const started_at = new Date().toISOString()
   const caption = p.caption || ""
   const first = p.media[0]
+  const tags = p.options?.user_tags || []
+  const collab: Record<string, string> = p.options?.collaborators?.length
+    ? { collaborators: JSON.stringify(p.options.collaborators) }
+    : {}
 
   if (p.format === "carrossel") {
+    const tagged = tags.length ? p.media.findIndex((m) => m.type === "image") : -1
     const children: string[] = []
-    for (const m of p.media) {
+    for (const [index, m] of p.media.entries()) {
       const r = await graph("POST", path, {
         ...mediaParams(m),
         ...(m.type === "video" ? { media_type: "VIDEO" } : {}),
         is_carousel_item: "true",
+        ...(index === tagged ? { user_tags: userTags(tags, true) } : {}),
       })
       children.push(String(r.id))
     }
@@ -117,6 +152,8 @@ async function createContainers(p: EnginePublication, graph: Graph): Promise<Pub
   } else {
     params = { image_url: first.url, caption }
   }
+  if (tags.length) params.user_tags = userTags(tags, p.format !== "reels" && first.type === "image")
+  if (p.format !== "story") Object.assign(params, collab)
   const r = await graph("POST", path, params)
   return { step: "container", container: String(r.id), started_at }
 }
@@ -168,6 +205,7 @@ export async function advancePublication(
         media_type: "CAROUSEL",
         children: (state.children || []).join(","),
         caption: p.caption || "",
+        ...(p.options?.collaborators?.length ? { collaborators: JSON.stringify(p.options.collaborators) } : {}),
       })
       await persist({ ...state, step: "container", container: String(r.id) })
     }

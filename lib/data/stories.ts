@@ -1,5 +1,6 @@
 "use server"
 
+import { queueFolder, unqueueFolder } from "@/lib/publishing/story-queue"
 import { createClient as createSupabaseClient } from "@/lib/supabase/server"
 import type {
   StoryContent,
@@ -440,7 +441,15 @@ export async function upsertStoryAutomation(
         "A automação não foi salva (nenhuma linha retornada). Verifique as permissões (RLS/GRANT) da tabela story_automations.",
       )
     }
-    return data as StoryAutomation
+    // Troca o que estava na fila pelas regras novas. Se não der para enviar, fica pausada.
+    const saved = data as StoryAutomation
+    await unqueueFolder(saved.id)
+    const problem = await queueFolder(saved.id)
+    if (problem) {
+      await supabase.from("story_automations").update({ enabled: false, next_execution: null }).eq("id", saved.id)
+      throw new Error(problem)
+    }
+    return saved
   } catch (error) {
     console.error("[v0] Error upserting story automation:", error)
     throw error
@@ -466,6 +475,7 @@ export async function deleteStoryAutomation(companyId: string, folderId: string)
         "Nenhuma linha removida ao excluir a automação. Verifique as permissões (RLS/GRANT) de DELETE na tabela story_automations.",
       )
     }
+    for (const removed of data) await unqueueFolder(removed.id)
   } catch (error) {
     console.error("[v0] Error deleting story automation:", error)
     throw error

@@ -326,6 +326,7 @@ export function ContentsTab({
           successCount++
         } catch (error) {
           console.error("[v0] Stories upload error:", error)
+          if (error instanceof Error) toast.error(error.message)
           errorCount++
         }
       }
