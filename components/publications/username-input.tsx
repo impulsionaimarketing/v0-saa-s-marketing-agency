@@ -106,11 +106,15 @@ export function UsernameInput({ value, onChange, max, label, suggestions }: {
                   </div>
                 </>
               ) : (
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">{shown.error}</p>
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                  {shown.error?.startsWith('Não encontrei')
+                    ? 'Não consegui conferir este @. Ele pode existir mesmo assim: a consulta só enxerga contas profissionais. Se o @ está certo, pode adicionar.'
+                    : shown.error}
+                </p>
               )}
               <button type="button" onClick={() => add(shown.ok ? shown.username || query : query)}
                 className="shrink-0 rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted">
-                {shown.ok ? 'Adicionar' : 'Adicionar assim mesmo'}
+                {shown.ok ? 'Adicionar' : 'Adicionar @'}
               </button>
             </div>
           )}

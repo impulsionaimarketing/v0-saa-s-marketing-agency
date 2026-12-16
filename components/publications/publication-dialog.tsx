@@ -148,6 +148,9 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
     if (coverRef.current) coverRef.current.value = ''
   }
 
+  // sem título interno, usa o começo da legenda para identificar na lista
+  const autoTitle = title.trim() || caption.trim().split('\n')[0].slice(0, 60) || `${FORMATS[formatSel]} sem título`
+
   const buildInput = (): PublicationInput => {
     const acc = accounts.find((a) => a.username === accountSel)
     return {
@@ -157,7 +160,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
       instagram_username: accountSel === NONE ? null : accountSel,
       instagram_account_id: acc?.account_id || null,
       format: formatSel,
-      title: title.trim(),
+      title: autoTitle,
       caption: caption.trim() || null,
       media,
       cover_url: coverUrl || null,
@@ -173,7 +176,6 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
   }
 
   const submit = async () => {
-    if (!title.trim()) return
     setSaving(true)
     setError(null)
     const err = await onSave(buildInput())
@@ -184,7 +186,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
 
   const publish = async () => {
     const account = accountSel === NONE ? 'a conta escolhida' : `@${accountSel.replace(/^@/, '')}`
-    if (!window.confirm(`Publicar "${title.trim()}" agora em ${account}?`)) return
+    if (!window.confirm(`Publicar "${autoTitle}" agora em ${account}?`)) return
     setPublishing(true)
     setError(null)
     const r = await onPublishNow(buildInput())
@@ -261,7 +263,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label>Título interno</Label>
+                <Label>Título interno (opcional)</Label>
                 <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex: Reels clareamento – novembro" />
               </div>
             </Section>
@@ -402,12 +404,12 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
             <Button variant={item?.status === 'publicada' ? 'default' : 'secondary'} onClick={submit}
-              disabled={!title.trim() || saving || publishing || uploading || caption.length > CAPTION_LIMIT}>
+              disabled={saving || publishing || uploading || caption.length > CAPTION_LIMIT}>
               {saving ? 'Salvando...' : 'Salvar'}
             </Button>
             {item?.status !== 'publicada' && item?.status !== 'publicando' && (
               <Button onClick={publish}
-                disabled={!title.trim() || !media.length || accountSel === NONE || saving || publishing || uploading || caption.length > CAPTION_LIMIT}
+                disabled={!media.length || accountSel === NONE || saving || publishing || uploading || caption.length > CAPTION_LIMIT}
                 title={!media.length || accountSel === NONE ? 'Escolha a conta e envie a mídia' : undefined}>
                 {publishing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                 {publishing ? 'Publicando...' : 'Publicar agora'}
