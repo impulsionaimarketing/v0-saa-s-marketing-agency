@@ -34,6 +34,10 @@ interface Props {
 
 const NONE = '__none__'
 
+// Publicação direta no TikTok depende da aprovação do app (escopo video.publish) e da tela de
+// privacidade. Enquanto isso, o envio é sempre como rascunho no app da conta.
+const TIKTOK_DIRECT_ENABLED = false
+
 const FORMAT_ICONS = { reels: Clapperboard, imagem: ImageLucide, carrossel: GalleryHorizontal, story: CircleDashed }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -90,7 +94,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
     setAccountSel(item?.instagram_username || NONE)
     setPlatform(item?.platform === 'tiktok' ? 'tiktok' : 'instagram')
     setTiktokSel(item?.tiktok_account_id || NONE)
-    setTiktokMode(item?.options?.tiktok?.mode === 'direto' ? 'direto' : 'rascunho')
+    setTiktokMode(TIKTOK_DIRECT_ENABLED && item?.options?.tiktok?.mode === 'direto' ? 'direto' : 'rascunho')
     setTiktokNoComments(!!item?.options?.tiktok?.disable_comment)
     setMedia(item?.media || [])
     setCoverUrl(item?.cover_url || '')
@@ -392,8 +396,8 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
             </Section>
 
             {isTikTok && (
-              <Section title="Como enviar ao TikTok">
-                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modo de envio">
+              <Section title={TIKTOK_DIRECT_ENABLED ? 'Como enviar ao TikTok' : 'Envio ao TikTok'}>
+                {TIKTOK_DIRECT_ENABLED && <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modo de envio">
                   {([['rascunho', 'Rascunho no app'], ['direto', 'Publicar direto']] as const).map(([k, v]) => (
                     <button key={k} type="button" role="radio" aria-checked={tiktokMode === k}
                       onClick={() => setTiktokMode(k)}
@@ -401,16 +405,18 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
                       {v}
                     </button>
                   ))}
-                </div>
+                </div>}
                 <p className="text-xs text-muted-foreground">
                   {tiktokMode === 'rascunho'
                     ? 'O conteúdo chega na caixa de entrada do app da conta; a pessoa abre, confere, escolhe música e posta.'
                     : 'Publica sozinho no horário. Enquanto o app do TikTok não passar na auditoria, o post sai como "só eu" (privado).'}
                 </p>
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={tiktokNoComments} onChange={(e) => setTiktokNoComments(e.target.checked)} />
-                  Desativar comentários (só na publicação direta)
-                </label>
+                {tiktokMode === 'direto' && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={tiktokNoComments} onChange={(e) => setTiktokNoComments(e.target.checked)} />
+                    Desativar comentários
+                  </label>
+                )}
               </Section>
             )}
 
