@@ -6,7 +6,9 @@ import { decryptToken, encryptToken } from "./tiktok-crypto"
 import type { TikTokApi } from "./tiktok"
 
 const API = "https://open.tiktokapis.com"
-export const TIKTOK_SCOPES = "user.info.basic,video.upload,video.publish"
+// Só rascunho por enquanto (Direct Post desligado no app). Quando o Direct Post
+// for liberado, acrescentar ",video.publish" aqui.
+export const TIKTOK_SCOPES = "user.info.basic,video.upload"
 const REFRESH_MARGIN_MS = 5 * 60 * 1000
 
 export function tiktokCredentials(): { clientKey: string; clientSecret: string } {
