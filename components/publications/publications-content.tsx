@@ -13,6 +13,7 @@ import {
 } from '@/lib/data/publications'
 import { getClients } from '@/lib/data/clients'
 import { PublicationDialog } from './publication-dialog'
+import { TikTokAccountsDialog } from './tiktok-accounts-dialog'
 import { FORMATS, STATUS_COLOR, STATUS_LABEL } from './publication-meta'
 
 const ALL = '__all__'
@@ -27,6 +28,7 @@ export function PublicationsContent() {
   const [tab, setTab] = useState<'todas' | PublicationStatus>('todas')
   const [clientFilter, setClientFilter] = useState(ALL)
   const [open, setOpen] = useState(false)
+  const [tiktokOpen, setTiktokOpen] = useState(false)
   const [editing, setEditing] = useState<Publication | null>(null)
   const [connection, setConnection] = useState<{ ready: boolean; message: string } | null>(null)
   const [sending, setSending] = useState<string | null>(null)
@@ -61,7 +63,7 @@ export function PublicationsContent() {
 
   const sendNow = async (e: React.MouseEvent, p: Publication) => {
     e.stopPropagation()
-    const account = p.instagram_username ? `@${p.instagram_username.replace(/^@/, '')}` : 'a conta escolhida'
+    const account = p.platform === 'tiktok' ? 'a conta do TikTok' : p.instagram_username ? `@${p.instagram_username.replace(/^@/, '')}` : 'a conta escolhida'
     if (!window.confirm(`Publicar "${p.title}" agora em ${account}?`)) return
     setSending(p.id)
     setNotice(null)
@@ -106,7 +108,10 @@ export function PublicationsContent() {
           <h1 className="text-2xl font-bold">Publicações</h1>
           <p className="text-sm text-muted-foreground">Vídeo, legenda e conta de cada post pronto, até a hora de publicar</p>
         </div>
-        <Button onClick={() => { setEditing(null); setOpen(true) }}><Plus className="mr-2 h-4 w-4" />Nova publicação</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setTiktokOpen(true)}>Contas TikTok</Button>
+          <Button onClick={() => { setEditing(null); setOpen(true) }}><Plus className="mr-2 h-4 w-4" />Nova publicação</Button>
+        </div>
       </div>
 
       {connection && (
@@ -167,10 +172,11 @@ export function PublicationsContent() {
                     <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
                       style={{ background: STATUS_COLOR[p.status] }}>{STATUS_LABEL[p.status]}</span>
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" />{FORMATS[p.format]}</span>
+                    {p.platform === 'tiktok' && <span className="rounded-full bg-black px-2 py-0.5 text-[11px] font-medium text-white">TikTok{p.options?.tiktok?.mode === 'direto' ? '' : ' · rascunho'}</span>}
                   </div>
                   <p className="truncate font-medium">{p.title}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {p.client_name || 'Sem cliente'}{p.instagram_username ? ` · @${p.instagram_username.replace(/^@/, '')}` : ''}
+                    {p.client_name || 'Sem cliente'}{p.platform !== 'tiktok' && p.instagram_username ? ` · @${p.instagram_username.replace(/^@/, '')}` : ''}
                   </p>
                   <p className="line-clamp-2 text-xs text-muted-foreground">{p.caption || 'Sem legenda'}</p>
                   {p.status === 'falhou' && p.error_message && <p className="line-clamp-2 text-xs text-destructive">{p.error_message}</p>}
@@ -185,7 +191,7 @@ export function PublicationsContent() {
                       )}
                       {p.status === 'rascunho' && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'pronta')}>Marcar pronta</Button>}
                       {p.status === 'pronta' && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'agendada')}>Agendar</Button>}
-                      {connection?.ready && (p.status === 'pronta' || p.status === 'agendada' || p.status === 'falhou') && (
+                      {(p.platform === 'tiktok' || connection?.ready) && (p.status === 'pronta' || p.status === 'agendada' || p.status === 'falhou') && (
                         <Button size="sm" className="h-7 px-2 text-xs" disabled={sending !== null} onClick={(e) => sendNow(e, p)}>
                           {sending === p.id ? 'Enviando...' : 'Publicar agora'}
                         </Button>
@@ -200,6 +206,7 @@ export function PublicationsContent() {
         </div>
       )}
 
+      <TikTokAccountsDialog open={tiktokOpen} onOpenChange={setTiktokOpen} clients={clients} />
       <PublicationDialog
         open={open} onOpenChange={setOpen} item={editing}
         clients={clients} readyProductions={ready}

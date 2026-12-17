@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import { listConnectedInstagram } from "@/lib/data/instagram-lookup"
 import { getProductions } from "@/lib/data/productions"
 import { signPublication, validateForInstagram, type PublicationOptions } from "@/lib/publishing/engine"
+import { validateForTikTok } from "@/lib/publishing/tiktok"
 import { graphViaN8n, publishingSecret, runPublishingTick } from "@/lib/publishing/run"
 
 export type PublicationFormat = "reels" | "imagem" | "carrossel" | "story"
@@ -23,6 +24,8 @@ export interface Publication {
   production_id: string | null
   instagram_username: string | null
   instagram_account_id: string | null
+  platform?: "instagram" | "tiktok"
+  tiktok_account_id?: string | null
   format: PublicationFormat
   title: string
   caption: string | null
@@ -44,6 +47,8 @@ export interface PublicationInput {
   production_id?: string | null
   instagram_username?: string | null
   instagram_account_id?: string | null
+  platform?: "instagram" | "tiktok"
+  tiktok_account_id?: string | null
   format: PublicationFormat
   title: string
   caption?: string | null
@@ -103,10 +108,12 @@ export async function savePublication(input: PublicationInput): Promise<Result &
   }
 
   let hadOptions = false
+  let hadPlatform = false
   if (input.id) {
     const { data } = await supabase.from("publications").select("*").eq("id", input.id).maybeSingle()
     if (data?.status === "publicando") return { ok: false, error: "Esta publicação está sendo enviada agora. Aguarde terminar." }
     hadOptions = !!data?.options
+    hadPlatform = data?.platform === "tiktok"
   }
   const id = input.id || crypto.randomUUID()
 
@@ -116,6 +123,9 @@ export async function savePublication(input: PublicationInput): Promise<Result &
     instagram_username: input.instagram_username || null,
     instagram_account_id: input.instagram_account_id || null,
     format: input.format,
+    ...(input.platform === "tiktok" || hadPlatform
+      ? { platform: input.platform || "instagram", tiktok_account_id: input.platform === "tiktok" ? input.tiktok_account_id || null : null }
+      : {}),
     title: input.title,
     caption: input.caption ?? null,
     media: input.media,
@@ -128,8 +138,8 @@ export async function savePublication(input: PublicationInput): Promise<Result &
     updated_at: new Date().toISOString(),
   }
   // A coluna só é tocada quando há o que gravar ou apagar
-  const hasOptions = !!(input.options?.collaborators?.length || input.options?.user_tags?.length)
-  if (hasOptions) payload.options = input.options
+  const hasOptions = !!(input.options?.collaborators?.length || input.options?.user_tags?.length || (input.platform === "tiktok" && input.options?.tiktok))
+  if (hasOptions) payload.options = input.platform === "tiktok" ? { tiktok: input.options?.tiktok } : input.options
   else if (hadOptions) payload.options = null
   if (input.status === "publicada") payload.published_at = new Date().toISOString()
   Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k])
@@ -145,16 +155,23 @@ export async function savePublication(input: PublicationInput): Promise<Result &
     ? await supabase.from("publications").update(payload).eq("id", input.id)
     : await supabase.from("publications").insert({ ...payload, id })
   if (!error) return { ok: true, id }
-  return { ok: false, error: /'options' column|column .*options/i.test(error.message) ? NO_OPTIONS_COLUMN : error.message }
+  return {
+    ok: false,
+    error: /platform|tiktok_account_id/i.test(error.message)
+      ? "Para publicar no TikTok, falta rodar scripts/add-tiktok.sql no Supabase."
+      : /'options' column|column .*options/i.test(error.message) ? NO_OPTIONS_COLUMN : error.message,
+  }
 }
 
 // Confere se dá para publicar e assina o agendamento
 function sign(p: PublicationInput & { id: string }): { signature: string } | { error: string } {
-  const invalid = validateForInstagram(p)
+  const invalid = p.platform === "tiktok" ? validateForTikTok(p) : validateForInstagram(p)
   if (invalid) return { error: invalid }
   try {
     const signature = signPublication({
       id: p.id, client_id: p.client_id || null, instagram_account_id: p.instagram_account_id || null,
+      platform: p.platform === "tiktok" ? "tiktok" : undefined,
+      tiktok_account_id: p.platform === "tiktok" ? p.tiktok_account_id || null : undefined,
       format: p.format, caption: p.caption ?? null, media: p.media, cover_url: p.cover_url || null,
       scheduled_at: p.scheduled_at || null, options: p.options || null,
     }, publishingSecret())

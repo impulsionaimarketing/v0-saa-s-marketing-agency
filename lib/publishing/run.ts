@@ -4,6 +4,8 @@
 import { createClient } from "@/lib/supabase/server"
 import { followUpStory, isStoryCancelled } from "./story-queue"
 import { advancePublication, signatureMatches, type EnginePublication, type Graph, type Patch } from "./engine"
+import { advanceTikTok } from "./tiktok"
+import { getTikTokAccess, tiktokApi } from "./tiktok-client"
 
 const GRAPH_WEBHOOK = "https://n8n.impulsionaimarketing.com.br/webhook/instagram/graph"
 const LOCK_MS = 3 * 60 * 1000
@@ -109,12 +111,31 @@ export async function runPublishingTick(onlyId?: string): Promise<TickResult> {
     // guarda a trava junto de cada avanço, e solta no fim
     let state = p.publish_state
     const lock_until = new Date(Date.now() + LOCK_MS).toISOString()
-    const outcome = await advancePublication(p, graphViaN8n, async (patch) => {
+    const saveLocked = async (patch: Patch) => {
       if (patch.publish_state) {
         state = patch.publish_state
         await save({ ...patch, publish_state: { ...patch.publish_state, lock_until } })
       } else await save(patch)
-    })
+    }
+    let outcome: "published" | "processing" | "failed"
+    if (row.platform === "tiktok") {
+      let username: string | null = null
+      outcome = await advanceTikTok(
+        p,
+        {
+          api: tiktokApi,
+          accessToken: async () => {
+            const access = await getTikTokAccess(row.tiktok_account_id)
+            username = access.username
+            return access.accessToken
+          },
+          get username() { return username },
+        },
+        saveLocked,
+      )
+    } else {
+      outcome = await advancePublication(p, graphViaN8n, saveLocked)
+    }
     if (outcome === "processing") await save({ status: "publicando", publish_state: { ...(state || {}), lock_until: null } })
     if (outcome !== "processing") await followUpStory(row)
     result[outcome]++

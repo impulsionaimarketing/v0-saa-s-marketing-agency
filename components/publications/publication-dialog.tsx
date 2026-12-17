@@ -18,6 +18,7 @@ import {
   type Publication, type PublicationFormat, type PublicationInput,
   type PublicationMedia, type PublicationStatus, type ReadyProduction,
 } from '@/lib/data/publications'
+import { listTikTokAccounts, type TikTokAccount } from '@/lib/data/tiktok'
 import { CAPTION_LIMIT, FORMATS, STATUS_LABEL } from './publication-meta'
 
 interface Props {
@@ -56,6 +57,11 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
   const [clientId, setClientId] = useState(NONE)
   const [accounts, setAccounts] = useState<{ username: string; account_id: string }[]>([])
   const [accountSel, setAccountSel] = useState(NONE)
+  const [platform, setPlatform] = useState<'instagram' | 'tiktok'>('instagram')
+  const [tiktokAccounts, setTiktokAccounts] = useState<TikTokAccount[]>([])
+  const [tiktokSel, setTiktokSel] = useState(NONE)
+  const [tiktokMode, setTiktokMode] = useState<'rascunho' | 'direto'>('rascunho')
+  const [tiktokNoComments, setTiktokNoComments] = useState(false)
   const [media, setMedia] = useState<PublicationMedia[]>([])
   const [coverUrl, setCoverUrl] = useState('')
   const [date, setDate] = useState('')
@@ -82,6 +88,10 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
     setStatus(item?.status || 'rascunho')
     setClientId(item?.client_id || NONE)
     setAccountSel(item?.instagram_username || NONE)
+    setPlatform(item?.platform === 'tiktok' ? 'tiktok' : 'instagram')
+    setTiktokSel(item?.tiktok_account_id || NONE)
+    setTiktokMode(item?.options?.tiktok?.mode === 'direto' ? 'direto' : 'rascunho')
+    setTiktokNoComments(!!item?.options?.tiktok?.disable_comment)
     setMedia(item?.media || [])
     setCoverUrl(item?.cover_url || '')
     const d = item?.scheduled_at ? new Date(item.scheduled_at) : null
@@ -93,6 +103,18 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
     setTags(item?.options?.user_tags || [])
     setProductionId(item?.production_id || null)
   }, [open, item])
+
+  // Contas de TikTok do cliente escolhido
+  useEffect(() => {
+    if (clientId === NONE) { setTiktokAccounts([]); return }
+    let cancelled = false
+    listTikTokAccounts(clientId).then((a) => {
+      if (cancelled) return
+      setTiktokAccounts(a)
+      setTiktokSel((cur) => (cur !== NONE && a.some((x) => x.id === cur) ? cur : a.length === 1 ? a[0].id : NONE))
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [clientId])
 
   // Contas de Instagram do cliente escolhido
   useEffect(() => {
@@ -151,14 +173,28 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
   // sem título interno, usa o começo da legenda para identificar na lista
   const autoTitle = title.trim() || caption.trim().split('\n')[0].slice(0, 60) || `${FORMATS[formatSel]} sem título`
 
+  const isTikTok = platform === 'tiktok'
+  const tiktokAccount = tiktokAccounts.find((a) => a.id === tiktokSel)
+  const accountLabel = isTikTok
+    ? (tiktokAccount?.username ? `@${tiktokAccount.username}` : tiktokAccount?.display_name || 'a conta escolhida')
+    : accountSel === NONE ? 'a conta escolhida' : `@${accountSel.replace(/^@/, '')}`
+  const accountMissing = isTikTok ? tiktokSel === NONE : accountSel === NONE
+
+  const choosePlatform = (next: 'instagram' | 'tiktok') => {
+    setPlatform(next)
+    if (next === 'tiktok' && formatSel === 'story') setFormatSel('reels')
+  }
+
   const buildInput = (): PublicationInput => {
     const acc = accounts.find((a) => a.username === accountSel)
     return {
       id: item?.id || savedId,
       client_id: clientId === NONE ? null : clientId,
       production_id: productionId,
-      instagram_username: accountSel === NONE ? null : accountSel,
-      instagram_account_id: acc?.account_id || null,
+      platform,
+      tiktok_account_id: isTikTok && tiktokSel !== NONE ? tiktokSel : null,
+      instagram_username: isTikTok || accountSel === NONE ? null : accountSel,
+      instagram_account_id: isTikTok ? null : acc?.account_id || null,
       format: formatSel,
       title: autoTitle,
       caption: caption.trim() || null,
@@ -168,10 +204,12 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
       scheduled_at: date ? new Date(`${date}T${time || '12:00'}`).toISOString() : null,
       post_url: postUrl.trim() || null,
       notes: notes.trim() || null,
-      options: {
-        collaborators: formatSel === 'story' ? [] : collab,
-        user_tags: tags,
-      },
+      options: isTikTok
+        ? { tiktok: { mode: tiktokMode, disable_comment: tiktokNoComments } }
+        : {
+            collaborators: formatSel === 'story' ? [] : collab,
+            user_tags: tags,
+          },
     }
   }
 
@@ -185,8 +223,10 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
   }
 
   const publish = async () => {
-    const account = accountSel === NONE ? 'a conta escolhida' : `@${accountSel.replace(/^@/, '')}`
-    if (!window.confirm(`Publicar "${autoTitle}" agora em ${account}?`)) return
+    const where = isTikTok
+      ? `${accountLabel} (TikTok, ${tiktokMode === 'direto' ? 'publicação direta' : 'como rascunho no app'})`
+      : accountLabel
+    if (!window.confirm(`Publicar "${autoTitle}" agora em ${where}?`)) return
     setPublishing(true)
     setError(null)
     const r = await onPublishNow(buildInput())
@@ -226,8 +266,17 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
             )}
 
             <Section title="Onde publicar">
-              <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Formato">
-                {Object.entries(FORMATS).map(([k, v]) => {
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Rede">
+                {(['instagram', 'tiktok'] as const).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={platform === k}
+                    onClick={() => choosePlatform(k)}
+                    className={`rounded-lg border py-2 text-sm font-medium transition-colors ${platform === k ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-muted/60'}`}>
+                    {k === 'instagram' ? 'Instagram' : 'TikTok'}
+                  </button>
+                ))}
+              </div>
+              <div className={`grid gap-2 ${isTikTok ? 'grid-cols-3' : 'grid-cols-4'}`} role="radiogroup" aria-label="Formato">
+                {Object.entries(FORMATS).filter(([k]) => !(isTikTok && k === 'story')).map(([k, v]) => {
                   const Icon = FORMAT_ICONS[k as PublicationFormat]
                   const active = formatSel === k
                   return (
@@ -252,7 +301,18 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
                   </Select>
                 </div>
                 <div className="min-w-0 space-y-1.5">
-                  <Label>Conta do Instagram</Label>
+                  <Label>{isTikTok ? 'Conta do TikTok' : 'Conta do Instagram'}</Label>
+                  {isTikTok ? (
+                    <Select value={tiktokSel} onValueChange={setTiktokSel} disabled={clientId === NONE}>
+                      <SelectTrigger className="w-full"><SelectValue placeholder={clientId === NONE ? 'Escolha o cliente' : 'Escolher conta'} /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>{tiktokAccounts.length ? 'Escolher conta' : 'Nenhuma conta conectada'}</SelectItem>
+                        {tiktokAccounts.map((a) => (
+                          <SelectItem key={a.id} value={a.id}>{a.username ? `@${a.username}` : a.display_name || 'Conta do TikTok'}{a.expired ? ' (reconectar)' : ''}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
                   <Select value={accountSel} onValueChange={setAccountSel} disabled={clientId === NONE}>
                     <SelectTrigger className="w-full"><SelectValue placeholder={clientId === NONE ? 'Escolha o cliente' : 'Escolher @'} /></SelectTrigger>
                     <SelectContent>
@@ -260,6 +320,10 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
                       {accounts.map((a) => <SelectItem key={a.username} value={a.username}>@{a.username.replace(/^@/, '')}</SelectItem>)}
                     </SelectContent>
                   </Select>
+                  )}
+                  {isTikTok && clientId !== NONE && tiktokAccounts.length === 0 && (
+                    <p className="text-xs text-muted-foreground">Conecte a conta em "Contas TikTok", na tela de Publicações.</p>
+                  )}
                 </div>
               </div>
               <div className="space-y-1.5">
@@ -298,7 +362,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
                 {vertical && <p className="text-xs text-muted-foreground">Vídeo vertical 9:16, MP4 ou MOV. 1080×1920 é o ideal.</p>}
               </div>
 
-              {formatSel === 'reels' && (
+              {formatSel === 'reels' && !isTikTok && (
                 <div className="flex items-center gap-3">
                   {coverUrl && <img src={coverUrl} alt="Capa" className="h-16 w-12 rounded border object-cover" />}
                   <Button type="button" variant="outline" size="sm" onClick={() => coverRef.current?.click()} disabled={uploading}>
@@ -327,7 +391,30 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
               )}
             </Section>
 
-            <Section title="Perfis">
+            {isTikTok && (
+              <Section title="Como enviar ao TikTok">
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modo de envio">
+                  {([['rascunho', 'Rascunho no app'], ['direto', 'Publicar direto']] as const).map(([k, v]) => (
+                    <button key={k} type="button" role="radio" aria-checked={tiktokMode === k}
+                      onClick={() => setTiktokMode(k)}
+                      className={`rounded-lg border py-2 text-sm font-medium transition-colors ${tiktokMode === k ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-muted/60'}`}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {tiktokMode === 'rascunho'
+                    ? 'O conteúdo chega na caixa de entrada do app da conta; a pessoa abre, confere, escolhe música e posta.'
+                    : 'Publica sozinho no horário. Enquanto o app do TikTok não passar na auditoria, o post sai como "só eu" (privado).'}
+                </p>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={tiktokNoComments} onChange={(e) => setTiktokNoComments(e.target.checked)} />
+                  Desativar comentários (só na publicação direta)
+                </label>
+              </Section>
+            )}
+
+            {!isTikTok && <Section title="Perfis">
               {formatSel !== 'story' && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -344,7 +431,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
                 {formatSel === 'carrossel' && <p className="text-xs text-muted-foreground">A marcação vai na primeira imagem.</p>}
                 {formatSel === 'imagem' && <p className="text-xs text-muted-foreground">As marcações ficam na parte de baixo da imagem.</p>}
               </div>
-            </Section>
+            </Section>}
 
             <Section title="Quando">
               <div className="grid gap-3 sm:grid-cols-3">
@@ -369,7 +456,7 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
               {(status === 'publicada' || postUrl) && (
                 <div className="space-y-1.5">
                   <Label>Link do post publicado</Label>
-                  <Input value={postUrl} onChange={(e) => setPostUrl(e.target.value)} placeholder="https://www.instagram.com/p/..." />
+                  <Input value={postUrl} onChange={(e) => setPostUrl(e.target.value)} placeholder={isTikTok ? 'https://www.tiktok.com/@.../video/...' : 'https://www.instagram.com/p/...'} />
                 </div>
               )}
               <div className="space-y-1.5">
@@ -391,8 +478,8 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
           <aside className="hidden border-l bg-muted/20 p-5 md:block">
             <div className="sticky top-5 space-y-3">
               <p className="text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">Prévia</p>
-              <PostPreview format={formatSel} username={accountSel === NONE ? '' : accountSel} media={media}
-                coverUrl={coverUrl} caption={caption} collaborators={formatSel === 'story' ? [] : collab} tags={tags} />
+              <PostPreview format={formatSel} username={isTikTok ? (tiktokAccount?.username || '') : accountSel === NONE ? '' : accountSel} media={media}
+                coverUrl={coverUrl} caption={caption} collaborators={formatSel === 'story' || isTikTok ? [] : collab} tags={isTikTok ? [] : tags} />
             </div>
           </aside>
         </div>
@@ -409,8 +496,8 @@ export function PublicationDialog({ open, onOpenChange, item, clients, readyProd
             </Button>
             {item?.status !== 'publicada' && item?.status !== 'publicando' && (
               <Button onClick={publish}
-                disabled={!media.length || accountSel === NONE || saving || publishing || uploading || caption.length > CAPTION_LIMIT}
-                title={!media.length || accountSel === NONE ? 'Escolha a conta e envie a mídia' : undefined}>
+                disabled={!media.length || accountMissing || saving || publishing || uploading || caption.length > CAPTION_LIMIT}
+                title={!media.length || accountMissing ? 'Escolha a conta e envie a mídia' : undefined}>
                 {publishing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                 {publishing ? 'Publicando...' : 'Publicar agora'}
               </Button>

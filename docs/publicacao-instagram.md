@@ -37,3 +37,21 @@ Criar uma publicação de imagem na conta da própria Impulsionaí, marcar **Pro
 - A automação por pasta usa a mesma fila das Publicações (`notes = folder:<automação>:<mídia>`).
   Automações criadas antes só entram na fila depois de abrir a pasta e salvar a programação.
 - O fluxo antigo "Stories Automáticos" do n8n deve continuar desligado, para não duplicar envio.
+
+---
+
+## TikTok (publicação pela mesma fila)
+
+Código: `lib/publishing/tiktok.ts` (passo a passo), `tiktok-client.ts` (OAuth e chamadas), `tiktok-crypto.ts` (tokens criptografados e links assinados), rotas em `app/api/tiktok/`.
+
+**Configurar uma vez**
+1. Supabase > SQL Editor: rodar `scripts/add-tiktok.sql`.
+2. Vercel > variáveis de ambiente: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` (e, se quiser chave própria para os tokens, `TIKTOK_TOKEN_KEY`; sem ela usa `REPORTS_CRON_SECRET`).
+3. TikTok for Developers: produtos Login Kit e Content Posting API; escopos `user.info.basic`, `video.upload`, `video.publish`; Redirect URI `https://dashboard.impulsionaimarketing.com.br/api/tiktok/callback`.
+4. Verificar no TikTok o endereço dos arquivos (`https://s3.impulsionaimarketing.com.br/upload-dashboardimpulsionai/publications/`): o TikTok só lê mídia de endereço verificado.
+
+**Conectar uma conta**: Publicações > Contas TikTok > escolher o cliente > copiar o link e mandar ao cliente (vale 7 dias).
+
+**Modos**: rascunho (cai na caixa de entrada do app da conta, sem auditoria) e direto (precisa da auditoria do TikTok; antes disso sai como "só eu").
+
+**Limites**: sem agendamento nativo (a fila do site agenda), sem link e sem marcação de perfil; carrossel só de fotos (2 a 35, JPG/WebP); sem Story.

@@ -14,9 +14,11 @@ export type Graph = (
 ) => Promise<any>
 
 export interface PublishState {
-  step?: "children" | "container" | "publishing"
+  step?: "children" | "container" | "publishing" | "sending"
   children?: string[]
   container?: string
+  /** TikTok: código do envio, para consultar o andamento */
+  publish_id?: string
   started_at?: string
   lock_until?: string | null
 }
@@ -25,6 +27,8 @@ export interface PublishState {
 export interface PublicationOptions {
   collaborators?: string[]
   user_tags?: string[]
+  /** Só para platform "tiktok": rascunho ou direto, privacidade etc. */
+  tiktok?: import("./tiktok").TikTokOptions
 }
 
 // Na imagem o Instagram exige a posição de cada marcação: distribui na parte de baixo
@@ -41,6 +45,9 @@ export interface EnginePublication {
   id: string
   client_id: string | null
   instagram_account_id: string | null
+  /** Rede de destino. Ausente = instagram (agendamentos antigos). */
+  platform?: "instagram" | "tiktok"
+  tiktok_account_id?: string | null
   format: "reels" | "imagem" | "carrossel" | "story"
   caption: string | null
   media: { url: string; type: "video" | "image" }[]
@@ -103,6 +110,7 @@ export function signPublication(p: Omit<EnginePublication, "publish_state">, sec
     ...(p.options?.collaborators?.length || p.options?.user_tags?.length
       ? [[p.options.collaborators || [], p.options.user_tags || []]]
       : []),
+    ...(p.platform === "tiktok" ? [["tiktok", p.tiktok_account_id || "", p.options?.tiktok || {}]] : []),
   ])
   return createHmac("sha256", secret).update(data).digest("hex")
 }
