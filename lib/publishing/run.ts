@@ -21,8 +21,8 @@ export function publishingSecret(): string {
 // sem ele no ar (404), tudo segue só pelo primeiro.
 const GRAPH_WEBHOOK_2 = "https://n8n.impulsionaimarketing.com.br/webhook/instagram/graph-2"
 
-// Erros do Meta que indicam "este token não alcança esta conta": vale tentar a outra credencial
-const ACCESS_ERROR_CODES = new Set([3, 10, 100, 190, 200, 283, 803])
+// Limites de uso do Meta: mudar de credencial não resolve, só esperar
+const NO_FALLBACK_CODES = new Set([4, 17, 32, 341, 368, 613])
 
 async function callWebhook(url: string, method: string, path: string, params: Record<string, unknown>) {
   const res = await fetch(url, {
@@ -44,20 +44,37 @@ async function readBody(res: Response) {
 
 const metaMessage = (body: any) => body.error.error_user_msg || body.error.message || "Erro do Meta"
 
-export const graphViaN8n: Graph = async (method, path, params) => {
-  const first = await readBody(await callWebhook(process.env.INSTAGRAM_PUBLISH_WEBHOOK_URL || GRAPH_WEBHOOK, method, path, params))
-  if (!first?.error) return first
-  if (!ACCESS_ERROR_CODES.has(Number(first.error.code))) throw new Error(metaMessage(first))
-
-  // O token do primeiro fluxo não alcança esta conta: tenta o segundo
+async function viaSecond(method: string, path: string, params: Record<string, unknown>) {
   try {
     const res = await callWebhook(process.env.INSTAGRAM_PUBLISH_WEBHOOK_URL_2 || GRAPH_WEBHOOK_2, method, path, params)
-    if (res.ok) {
-      const second = await res.json()
-      if (!second?.error) return second
-    }
+    if (!res.ok) return null
+    const second = await res.json()
+    return second?.error ? null : second
   } catch {
-    // segundo fluxo fora do ar: vale o erro do primeiro
+    return null // segundo fluxo fora do ar: vale o erro do primeiro
+  }
+}
+
+export const graphViaN8n: Graph = async (method, path, params) => {
+  // Se um caminho não publicar, vai pelo outro. Em POST só repete quando o Meta respondeu
+  // com erro explícito (nada foi criado); numa queda ou demora o envio pode ter saído e
+  // repetir publicaria em dobro.
+  let first: any
+  try {
+    first = await readBody(await callWebhook(process.env.INSTAGRAM_PUBLISH_WEBHOOK_URL || GRAPH_WEBHOOK, method, path, params))
+  } catch (e) {
+    if (method === "GET") {
+      const second = await viaSecond(method, path, params)
+      if (second) return second
+    }
+    throw e
+  }
+  if (!first?.error) return first
+
+  // Limite de requisições: repetir por outro caminho não ajuda
+  if (!NO_FALLBACK_CODES.has(Number(first.error.code))) {
+    const second = await viaSecond(method, path, params)
+    if (second) return second
   }
   throw new Error(metaMessage(first))
 }
