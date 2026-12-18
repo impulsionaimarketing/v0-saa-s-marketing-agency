@@ -17,8 +17,14 @@ export function publishingSecret(): string {
   return secret
 }
 
-export const graphViaN8n: Graph = async (method, path, params) => {
-  const url = process.env.INSTAGRAM_PUBLISH_WEBHOOK_URL || GRAPH_WEBHOOK
+// Segundo fluxo do n8n, com outra credencial do Facebook (outro app/token). Opcional:
+// sem ele no ar (404), tudo segue só pelo primeiro.
+const GRAPH_WEBHOOK_2 = "https://n8n.impulsionaimarketing.com.br/webhook/instagram/graph-2"
+
+// Erros do Meta que indicam "este token não alcança esta conta": vale tentar a outra credencial
+const ACCESS_ERROR_CODES = new Set([3, 10, 100, 190, 200, 283, 803])
+
+async function callWebhook(url: string, method: string, path: string, params: Record<string, unknown>) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-cron-secret": publishingSecret() },
@@ -26,12 +32,34 @@ export const graphViaN8n: Graph = async (method, path, params) => {
     signal: AbortSignal.timeout(45000),
     cache: "no-store",
   })
+  return res
+}
+
+async function readBody(res: Response) {
   if (res.status === 404) throw new Error('O fluxo "Instagram - publicar" não está ativo no n8n.')
   if (res.status === 401) throw new Error("O segredo do fluxo no n8n é diferente do REPORTS_CRON_SECRET da Vercel.")
   if (!res.ok) throw new Error(`O n8n respondeu ${res.status}.`)
-  const body = await res.json()
-  if (body?.error) throw new Error(body.error.error_user_msg || body.error.message || "Erro do Meta")
-  return body
+  return res.json()
+}
+
+const metaMessage = (body: any) => body.error.error_user_msg || body.error.message || "Erro do Meta"
+
+export const graphViaN8n: Graph = async (method, path, params) => {
+  const first = await readBody(await callWebhook(process.env.INSTAGRAM_PUBLISH_WEBHOOK_URL || GRAPH_WEBHOOK, method, path, params))
+  if (!first?.error) return first
+  if (!ACCESS_ERROR_CODES.has(Number(first.error.code))) throw new Error(metaMessage(first))
+
+  // O token do primeiro fluxo não alcança esta conta: tenta o segundo
+  try {
+    const res = await callWebhook(process.env.INSTAGRAM_PUBLISH_WEBHOOK_URL_2 || GRAPH_WEBHOOK_2, method, path, params)
+    if (res.ok) {
+      const second = await res.json()
+      if (!second?.error) return second
+    }
+  } catch {
+    // segundo fluxo fora do ar: vale o erro do primeiro
+  }
+  throw new Error(metaMessage(first))
 }
 
 export interface TickResult {
