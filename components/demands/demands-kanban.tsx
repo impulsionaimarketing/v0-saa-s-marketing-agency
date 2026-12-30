@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { ArrowDown, ArrowUp, Plus, Search, GripVertical, Loader2, Pencil, Trash2, ChevronDown, Check, AlertTriangle, Film, Palette, ExternalLink, Clock, ArrowUpDown, SlidersHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Search, GripVertical, Loader2, Pause, Pencil, Play, Trash2, ChevronDown, Check, AlertTriangle, Film, Palette, ExternalLink, Clock, ArrowUpDown, SlidersHorizontal } from 'lucide-react'
 import { getDemands, updateDemandStatus, deleteDemand, type Demand } from '@/lib/data/demands'
 import { getClients } from '@/lib/data/clients'
 import { getUsers } from '@/lib/data/users'
@@ -61,6 +61,9 @@ const areaColors: Record<string, string> = {
   'Tráfego': 'bg-primary/10 text-primary border-primary/20',
   'Comunicação': 'bg-chart-4/10 text-chart-4 border-chart-4/20',
 }
+
+// Azul = em andamento; vermelho fica para atraso, âmbar para hoje e verde para feito
+const DOING_CARD = 'border-chart-2/50 bg-chart-2/15'
 
 function isOverdue(deadline: string | null, status: DemandStatus): boolean {
   if (!deadline || status === 'Publicado') return false
@@ -811,6 +814,7 @@ export function DemandsKanban() {
         onDragOver={(e) => handleCardDragOver(e, demand.id)}
         className={cn(
           'overflow-hidden rounded-xl border bg-card transition-all hover:border-primary/50 sm:cursor-grab sm:active:cursor-grabbing',
+          demand.status === 'Em Produção' && DOING_CARD,
           draggedItem?.id === demand.id && 'opacity-50',
           dragOverId === demand.id && draggedItem?.id !== demand.id && 'border-t-2 border-t-primary'
         )}
@@ -864,34 +868,54 @@ export function DemandsKanban() {
     )
   }
 
-  const renderAgendaRow = (demand: Demand, late: boolean) => (
-    <li key={demand.id} className="flex min-h-16 items-center gap-1 py-2">
-      <button
-        type="button"
-        aria-label={`Marcar "${demand.name}" como feita`}
-        onClick={() => changeStatus(demand, 'Publicado')}
-        className="group -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center"
+  const renderAgendaRow = (demand: Demand, late: boolean) => {
+    const doing = demand.status === 'Em Produção'
+    const time = deadlineTime(demand.deadline)
+    return (
+      <li
+        key={demand.id}
+        className={cn('-mx-3 flex min-h-16 items-center gap-1 px-3 py-2 transition-colors', doing && 'bg-chart-2/15')}
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-muted-foreground text-transparent transition-colors group-hover:border-success group-hover:text-success">
-          <Check className="h-3.5 w-3.5" />
-        </span>
-      </button>
-      <button type="button" onClick={() => openDetail(demand)} className="min-w-0 flex-1 text-left">
-        <span className="line-clamp-2 font-semibold leading-snug">{demand.name}</span>
-        <span className="block truncate text-sm text-muted-foreground">
-          {demand.client_name || 'Sem cliente'}, {demand.responsible_name || 'não atribuída'}
-        </span>
-      </button>
-      {late ? (
-        <StatusTag tone="danger">{withTime(formatDeadline(demand.deadline), demand.deadline)}</StatusTag>
-      ) : (
+        <button
+          type="button"
+          aria-label={`Marcar "${demand.name}" como feita`}
+          title="Marcar como feita"
+          onClick={() => changeStatus(demand, 'Publicado')}
+          className="group -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-muted-foreground text-transparent transition-colors group-hover:border-success group-hover:text-success">
+            <Check className="h-3.5 w-3.5" />
+          </span>
+        </button>
+        <button type="button" onClick={() => openDetail(demand)} className="min-w-0 flex-1 text-left">
+          <span className="line-clamp-2 font-semibold leading-snug">{demand.name}</span>
+          <span className="block truncate text-sm text-muted-foreground">
+            {demand.client_name || 'Sem cliente'}, {demand.responsible_name || 'não atribuída'}
+          </span>
+        </button>
         <span className="flex shrink-0 flex-col items-end gap-1">
-          {deadlineTime(demand.deadline) && <span className="text-sm font-semibold">{deadlineTime(demand.deadline)}</span>}
-          {demand.status === 'Em Produção' && <StatusTag tone="warning">Fazendo</StatusTag>}
+          {late ? (
+            <StatusTag tone="danger">{withTime(formatDeadline(demand.deadline), demand.deadline)}</StatusTag>
+          ) : (
+            time && <span className="text-sm font-semibold">{time}</span>
+          )}
+          {doing && <StatusTag className="bg-chart-2/15 text-chart-2">Fazendo</StatusTag>}
         </span>
-      )}
-    </li>
-  )
+        <button
+          type="button"
+          aria-label={doing ? `Voltar "${demand.name}" para A Fazer` : `Marcar "${demand.name}" como fazendo`}
+          title={doing ? 'Voltar para A Fazer' : 'Marcar como fazendo'}
+          onClick={() => changeStatus(demand, doing ? 'A Fazer' : 'Em Produção')}
+          className={cn(
+            '-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center transition-colors',
+            doing ? 'text-chart-2' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {doing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+      </li>
+    )
+  }
 
   return (
     <>
