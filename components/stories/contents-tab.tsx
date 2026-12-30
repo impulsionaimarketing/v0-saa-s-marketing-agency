@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -22,6 +22,12 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -40,9 +46,9 @@ import {
   Upload,
   Loader2,
   Search,
-  Building2,
-  Folder,
   ArrowDownUp,
+  MoreVertical,
+  Pencil,
   CalendarClock,
   FolderInput,
   Trash2,
@@ -107,7 +113,6 @@ interface ContentsTabProps {
   loading: boolean
   companies: Company[]
   companyId: string | null
-  onCompanyChange: (id: string) => void
   onUpload: (file: File, folderId?: string | null) => Promise<void>
   onUpdate: (id: string, input: UpdateStoryContentInput) => Promise<void>
   onDelete: (id: string) => Promise<void>
@@ -130,7 +135,6 @@ export function ContentsTab({
   loading,
   companies,
   companyId,
-  onCompanyChange,
   onUpload,
   onUpdate,
   onDelete,
@@ -163,6 +167,14 @@ export function ContentsTab({
   const [moveIds, setMoveIds] = useState<string[] | null>(null)
   const [scheduleIds, setScheduleIds] = useState<string[] | null>(null)
   const [schedulingFolder, setSchedulingFolder] = useState<StoryFolder | null>(null)
+  const [renamingFolder, setRenamingFolder] = useState<StoryFolder | null>(null)
+  const [deletingFolder, setDeletingFolder] = useState<StoryFolder | null>(null)
+
+  // Trocar de empresa volta para "Todas": a pasta aberta era da empresa anterior.
+  useEffect(() => {
+    setActiveFolder("all")
+    setSelected(new Set())
+  }, [companyId])
 
   const noFolderCount = useMemo(
     () => contents.filter((c) => !c.folder_id).length,
@@ -346,7 +358,7 @@ export function ContentsTab({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex flex-col gap-4 lg:flex-row">
+      <div className="flex flex-col gap-3 lg:flex-row lg:gap-4">
         {/* Sidebar de pastas */}
         <FolderSidebar
           folders={folders}
@@ -363,10 +375,14 @@ export function ContentsTab({
           onRename={onRenameFolder}
           onDelete={onDeleteFolder}
           onSchedule={(folder) => setSchedulingFolder(folder)}
+          renaming={renamingFolder}
+          onRenamingChange={setRenamingFolder}
+          deleting={deletingFolder}
+          onDeletingChange={setDeletingFolder}
         />
 
         {/* Conteúdo principal */}
-        <div className="min-w-0 flex-1 space-y-4">
+        <div className="min-w-0 flex-1 space-y-3">
           {/* Painel de informações da pasta selecionada */}
           {currentFolder && (
             <FolderInfoPanel
@@ -374,116 +390,64 @@ export function ContentsTab({
               automation={currentAutomation}
               activeCount={activeCountByFolder.get(currentFolder.id) ?? 0}
               onSchedule={() => setSchedulingFolder(currentFolder)}
+              onRename={() => setRenamingFolder(currentFolder)}
+              onDelete={() => setDeletingFolder(currentFolder)}
             />
           )}
 
-          {/* Toolbar */}
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 xl:flex-row xl:items-center">
-            <div className="relative flex-1">
+          {/* Busca e adicionar */}
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Pesquisar mídias..."
-                className="pl-9"
+                placeholder="Pesquisar mídias"
+                aria-label="Pesquisar mídias"
+                className="rounded-xl bg-card pl-9"
               />
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Filtro por empresa */}
-              <Select value={companyId ?? undefined} onValueChange={onCompanyChange}>
-                <SelectTrigger className="w-full gap-2 sm:w-44">
-                  <Building2 className="h-4 w-4 text-muted-foreground" />
-                  <SelectValue placeholder="Empresa" />
-                </SelectTrigger>
-                <SelectContent>
-                  {companies.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {/* Filtro por pasta */}
-              <Select
-                value={activeFolder}
-                onValueChange={(v) => {
-                  setActiveFolder(v as FolderFilter)
-                  clearSelection()
-                }}
-              >
-                <SelectTrigger className="w-full gap-2 sm:w-40">
-                  <Folder className="h-4 w-4 text-muted-foreground" />
-                  <SelectValue placeholder="Pasta" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas as pastas</SelectItem>
-                  <SelectItem value="none">Sem pasta</SelectItem>
-                  {folders.map((f) => (
-                    <SelectItem key={f.id} value={f.id}>
-                      {f.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {/* Ordenação */}
-              <Select value={sort} onValueChange={(v) => setSort(v as SortOption)}>
-                <SelectTrigger className="w-full gap-2 sm:w-40">
-                  <ArrowDownUp className="h-4 w-4 text-muted-foreground" />
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="manual">Ordem manual</SelectItem>
-                  <SelectItem value="name">Nome</SelectItem>
-                  <SelectItem value="recent">Mais recentes</SelectItem>
-                  <SelectItem value="oldest">Mais antigas</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Button variant="outline" className="gap-2" onClick={onOpenInstagram}>
-                <Instagram className="h-4 w-4" />
-                <span className="hidden sm:inline">Instagram</span>
-              </Button>
-
-              <Button
-                className="gap-2"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-              >
-                {uploading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-                Adicionar Conteúdo
-              </Button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,video/*"
-                multiple
-                className="hidden"
-                onChange={handleFileChange}
-              />
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button className="shrink-0 gap-1.5 rounded-xl" disabled={uploading}>
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                  Adicionar
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+                  <Upload className="h-4 w-4" />
+                  Enviar foto ou vídeo
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onOpenInstagram}>
+                  <Instagram className="h-4 w-4" />
+                  Importar do Instagram
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              className="hidden"
+              onChange={handleFileChange}
+            />
           </div>
 
           {/* Barra de seleção */}
           {someSelected && (
-            <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 shadow-sm">
+            <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-secondary p-2 shadow-sm">
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-7 w-7"
+                size="icon-sm"
                 onClick={clearSelection}
                 aria-label="Limpar seleção"
               >
                 <X className="h-4 w-4" />
               </Button>
               <span className="text-sm font-medium text-foreground">
-                {selected.size} selecionada(s)
+                {selected.size} {selected.size === 1 ? "selecionada" : "selecionadas"}
               </span>
               <div className="ml-auto flex flex-wrap gap-2">
                 {selectionAllFolderless && (
@@ -519,25 +483,42 @@ export function ContentsTab({
             </div>
           )}
 
-          {/* Selecionar todas */}
+          {/* Selecionar todas e ordem */}
           {!loading && filtered.length > 0 && (
-            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-              <Checkbox checked={allSelected} onCheckedChange={toggleSelectAll} />
-              Selecionar todas ({filtered.length})
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                <Checkbox checked={allSelected} onCheckedChange={toggleSelectAll} />
+                Selecionar todas ({filtered.length})
+              </label>
+              <Select value={sort} onValueChange={(v) => setSort(v as SortOption)}>
+                <SelectTrigger
+                  aria-label="Ordenar mídias"
+                  className="gap-1.5 border-transparent bg-transparent px-1 font-medium text-muted-foreground shadow-none dark:bg-transparent"
+                >
+                  <ArrowDownUp className="h-4 w-4 text-muted-foreground" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="manual">Ordem manual</SelectItem>
+                  <SelectItem value="name">Nome</SelectItem>
+                  <SelectItem value="recent">Mais recentes</SelectItem>
+                  <SelectItem value="oldest">Mais antigas</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           )}
 
           {/* Grid */}
           {loading ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
               {[...Array(8)].map((_, i) => (
                 <Skeleton key={i} className="aspect-[4/5] rounded-xl" />
               ))}
             </div>
           ) : filtered.length === 0 ? (
             <Card className="border-dashed bg-card">
-              <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+              <CardContent className="flex flex-col items-center justify-center py-8 text-center">
+                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
                   <Upload className="h-7 w-7 text-muted-foreground" />
                 </div>
                 <h3 className="text-base font-medium text-foreground">
@@ -559,12 +540,13 @@ export function ContentsTab({
               onDragEnd={handleDragEnd}
             >
               <SortableContext items={filtered.map((c) => c.id)} strategy={rectSortingStrategy}>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                   {filtered.map((content) => (
                     <SortableContentCard
                       key={content.id}
                       content={content}
                       selected={selected.has(content.id)}
+                      showFolder={!currentFolder}
                       onToggleSelect={toggleSelect}
                       onEdit={setEditing}
                       onSchedule={(c) => setScheduleIds([c.id])}
@@ -576,12 +558,13 @@ export function ContentsTab({
               </SortableContext>
             </DndContext>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
               {filtered.map((content) => (
                 <ContentCard
                   key={content.id}
                   content={content}
                   selected={selected.has(content.id)}
+                  showFolder={!currentFolder}
                   onToggleSelect={toggleSelect}
                   onEdit={setEditing}
                   onSchedule={(c) => setScheduleIds([c.id])}
@@ -699,71 +682,69 @@ export function ContentsTab({
   )
 }
 
+/** Resumo da programação da pasta aberta, numa faixa só. */
 function FolderInfoPanel({
   folder,
   automation,
   activeCount,
   onSchedule,
+  onRename,
+  onDelete,
 }: {
   folder: StoryFolder
   automation: StoryAutomation | null
   activeCount: number
   onSchedule: () => void
+  onRename: () => void
+  onDelete: () => void
 }) {
   const status = getFolderAutomationStatus(automation, activeCount)
   const nextPublication = formatNextPublicationBR(automation)
 
-  const stats: { label: string; value: string }[] = [
-    { label: "Mídias", value: String(folder.content_count ?? 0) },
-    {
-      label: "Próxima publicação",
-      value: status === "active" && nextPublication ? nextPublication : "—",
-    },
-    {
-      label: "Frequência",
-      value: automation ? formatAutomationFrequency(automation) : "—",
-    },
-    {
-      label: "Horário",
-      value: automation ? formatTimeBR(automation.execution_time) : "—",
-    },
-    {
-      label: "Publicação",
-      value: automation ? STORY_PUBLISH_MODE_LABELS[automation.publish_mode] : "—",
-    },
-  ]
+  const details = automation
+    ? [
+        formatAutomationFrequency(automation),
+        // o horário já aparece em "Próximo"
+        status === "active" && nextPublication ? null : formatTimeBR(automation.execution_time),
+        STORY_PUBLISH_MODE_LABELS[automation.publish_mode],
+        `${automation.daily_limit || 1} por envio`,
+      ].filter(Boolean).join(" · ")
+    : "As mídias desta pasta ainda não são publicadas sozinhas."
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${FOLDER_STATUS_DOT[status]}`} />
-            <h2 className="truncate text-base font-semibold text-foreground">{folder.name}</h2>
-          </div>
-          <p className={`mt-0.5 text-xs font-medium ${FOLDER_STATUS_TEXT[status]}`}>
-            {FOLDER_STATUS_LABELS[status]}
-          </p>
-        </div>
-        <Button
-          variant={automation ? "outline" : "default"}
-          size="sm"
-          className="gap-2 sm:shrink-0"
-          onClick={onSchedule}
-        >
-          <CalendarClock className="h-4 w-4" />
-          {automation ? "Editar programação" : "Programar pasta"}
-        </Button>
+    <div className="flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-3 pr-2">
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-1.5 text-sm font-semibold text-foreground">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${FOLDER_STATUS_DOT[status]}`} />
+          <span className="hidden max-w-60 truncate lg:block">{folder.name}</span>
+          <span className={FOLDER_STATUS_TEXT[status]}>{FOLDER_STATUS_LABELS[status]}</span>
+          {status === "active" && nextPublication && (
+            <span className="font-medium text-muted-foreground">Próximo: {nextPublication}</span>
+          )}
+        </p>
+        <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{details}</p>
       </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
-        {stats.map((s) => (
-          <div key={s.label} className="min-w-0">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{s.label}</p>
-            <p className="truncate text-sm font-medium text-foreground">{s.value}</p>
-          </div>
-        ))}
-      </div>
+      <Button variant={automation ? "outline" : "default"} className="shrink-0 rounded-xl px-3" onClick={onSchedule}>
+        {automation ? "Editar" : "Programar"}
+        <span className="sr-only">programação da pasta {folder.name}</span>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="-ml-1 shrink-0 lg:hidden" aria-label={`Ações da pasta ${folder.name}`}>
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={onRename}>
+            <Pencil className="h-4 w-4" />
+            Renomear pasta
+          </DropdownMenuItem>
+          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onDelete}>
+            <Trash2 className="h-4 w-4" />
+            Excluir pasta
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

@@ -12,7 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Label } from "@/components/ui/label"
 import { Images, CalendarClock, CalendarDays } from "lucide-react"
 import { useStories } from "@/lib/hooks/use-stories"
 import { useAuth } from "@/lib/hooks/use-auth"
@@ -106,34 +105,24 @@ export default function StoriesAutomaticosPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="stories_automaticos" moduleDisplayName="Stories Automáticos">
         <AppShell>
-          <div className="space-y-4">
-            {/* Header */}
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div>
-                <h1 className="text-2xl font-bold text-foreground">Stories Automáticos</h1>
-                <p className="mt-1 hidden text-muted-foreground sm:block">
-                  Organize os conteúdos em pastas e acompanhe as publicações automáticas nos
-                  Stories do Instagram.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="company" className="text-xs text-muted-foreground">
-                  Empresa
-                </Label>
-                <Select value={companyId ?? undefined} onValueChange={setCompanyId}>
-                  <SelectTrigger id="company" className="w-full sm:w-64">
-                    <SelectValue placeholder="Selecione a empresa" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {companies.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="shrink-0 text-xl font-bold text-foreground sm:text-2xl">Stories Automáticos</h1>
+              <Select value={companyId ?? undefined} onValueChange={setCompanyId}>
+                <SelectTrigger
+                  aria-label="Empresa"
+                  className="min-w-0 max-w-64 gap-1.5 rounded-xl border-transparent bg-secondary px-3 font-semibold shadow-none dark:bg-secondary *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate"
+                >
+                  <SelectValue placeholder="Empresa" />
+                </SelectTrigger>
+                <SelectContent>
+                  {companies.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Abas */}
@@ -153,7 +142,7 @@ export default function StoriesAutomaticosPage() {
                 </TabsTrigger>
               </TabsList>
 
-              <TabsContent value="contents" className="mt-4">
+              <TabsContent value="contents" className="mt-1">
                 <ContentsTab
                   contents={contents}
                   folders={folders}
@@ -161,7 +150,6 @@ export default function StoriesAutomaticosPage() {
                   loading={loading}
                   companies={companies}
                   companyId={companyId}
-                  onCompanyChange={setCompanyId}
                   onUpload={uploadContent}
                   onUpdate={updateContent}
                   onDelete={deleteContent}
@@ -178,26 +166,20 @@ export default function StoriesAutomaticosPage() {
                 />
               </TabsContent>
 
-              <TabsContent value="schedules" className="mt-6">
+              <TabsContent value="schedules" className="mt-1">
                 <SchedulesTab
                   schedules={schedules}
                   loading={loading}
-                  companies={companies}
-                  companyId={companyId}
-                  onCompanyChange={setCompanyId}
                   onUpdate={updateSchedule}
                   onAction={scheduleAction}
                   onDelete={deleteSchedule}
                 />
               </TabsContent>
 
-              <TabsContent value="calendar" className="mt-6">
+              <TabsContent value="calendar" className="mt-1">
                 <CalendarTab
                   schedules={schedules}
                   loading={loading}
-                  companies={companies}
-                  companyId={companyId}
-                  onCompanyChange={setCompanyId}
                   onUpdate={updateSchedule}
                   onAction={scheduleAction}
                   onDelete={deleteSchedule}

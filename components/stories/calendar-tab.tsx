@@ -4,14 +4,7 @@ import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { ChevronLeft, ChevronRight, Building2, CalendarClock } from "lucide-react"
+import { ChevronLeft, ChevronRight, CalendarClock } from "lucide-react"
 import type { StorySchedule } from "@/lib/types/stories"
 import {
   getScheduleDisplayStatus,
@@ -21,17 +14,9 @@ import {
 import { ScheduleDetailModal } from "@/components/stories/schedule-detail-modal"
 import { EditScheduleDialog } from "@/components/stories/edit-schedule-dialog"
 
-interface Company {
-  id: string
-  name: string
-}
-
 interface CalendarTabProps {
   schedules: StorySchedule[]
   loading: boolean
-  companies: Company[]
-  companyId: string | null
-  onCompanyChange: (id: string) => void
   onUpdate: (id: string, config: import("@/lib/types/stories").ScheduleConfigInput) => Promise<void>
   onAction: (id: string, action: "pause" | "resume" | "duplicate") => Promise<void>
   onDelete: (id: string) => Promise<void>
@@ -105,9 +90,6 @@ function occursOn(schedule: StorySchedule, day: Date): boolean {
 export function CalendarTab({
   schedules,
   loading,
-  companies,
-  companyId,
-  onCompanyChange,
   onUpdate,
   onAction,
   onDelete,
@@ -154,9 +136,9 @@ export function CalendarTab({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Toolbar */}
-      <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
@@ -182,26 +164,12 @@ export function CalendarTab({
           <Button
             variant="ghost"
             size="sm"
-            className="ml-1"
+            className="ml-auto"
             onClick={() => setCursor(startOfDay(new Date()))}
           >
             Hoje
           </Button>
         </div>
-
-        <Select value={companyId ?? undefined} onValueChange={onCompanyChange}>
-          <SelectTrigger className="w-full gap-2 sm:w-44">
-            <Building2 className="h-4 w-4 text-muted-foreground" />
-            <SelectValue placeholder="Empresa" />
-          </SelectTrigger>
-          <SelectContent>
-            {companies.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
 
       {loading ? (
@@ -232,7 +200,7 @@ export function CalendarTab({
                 return (
                   <div
                     key={idx}
-                    className={`min-h-24 border-b border-r border-border p-1.5 ${
+                    className={`min-h-16 min-w-0 border-b border-r border-border p-0.5 sm:min-h-24 sm:p-1.5 ${
                       idx % 7 === 6 ? "border-r-0" : ""
                     } ${inMonth ? "" : "bg-muted/20"}`}
                   >
@@ -257,18 +225,18 @@ export function CalendarTab({
                             key={s.id}
                             type="button"
                             onClick={() => setDetail(s)}
-                            className={`flex w-full items-center gap-1 rounded border-l-2 px-1.5 py-1 text-left text-[11px] leading-tight transition-opacity hover:opacity-80 ${SCHEDULE_EVENT_STYLES[status]}`}
+                            className={`flex w-full items-center gap-1 rounded border-l-2 px-1 py-1 text-left sm:px-1.5 text-[11px] leading-tight transition-opacity hover:opacity-80 ${SCHEDULE_EVENT_STYLES[status]}`}
                             title={s.content_name || "Publicação"}
                           >
                             <span className="shrink-0 font-medium">
                               {formatTimeBR(s.execution_time)}
                             </span>
-                            <span className="truncate">{s.content_name || "Publicação"}</span>
+                            <span className="hidden truncate sm:inline">{s.content_name || "Publicação"}</span>
                           </button>
                         )
                       })}
                       {extra > 0 && (
-                        <p className="px-1 text-[11px] text-muted-foreground">+{extra} mais</p>
+                        <p className="px-1 text-[11px] text-muted-foreground">+{extra}<span className="hidden sm:inline"> mais</span></p>
                       )}
                     </div>
                   </div>

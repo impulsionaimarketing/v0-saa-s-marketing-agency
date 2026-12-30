@@ -7,13 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { FilterPill, PillRow } from "@/components/shared/screen-kit"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,9 +20,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import {
   Search,
-  Building2,
-  Filter,
-  ArrowDownUp,
   CalendarClock,
   Video,
   Image as ImageIcon,
@@ -51,20 +42,12 @@ import {
 import { ScheduleDetailModal } from "@/components/stories/schedule-detail-modal"
 import { EditScheduleDialog } from "@/components/stories/edit-schedule-dialog"
 
-interface Company {
-  id: string
-  name: string
-}
-
 type StatusFilter = "all" | ScheduleDisplayStatus
 type SortOption = "next" | "recent" | "name"
 
 interface SchedulesTabProps {
   schedules: StorySchedule[]
   loading: boolean
-  companies: Company[]
-  companyId: string | null
-  onCompanyChange: (id: string) => void
   onUpdate: (id: string, config: ScheduleConfigInput) => Promise<void>
   onAction: (id: string, action: "pause" | "resume" | "duplicate") => Promise<void>
   onDelete: (id: string) => Promise<void>
@@ -73,9 +56,6 @@ interface SchedulesTabProps {
 export function SchedulesTab({
   schedules,
   loading,
-  companies,
-  companyId,
-  onCompanyChange,
   onUpdate,
   onAction,
   onDelete,
@@ -126,59 +106,42 @@ export function SchedulesTab({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 xl:flex-row xl:items-center">
-        <div className="relative flex-1">
+    <div className="space-y-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Pesquisar agendamentos..."
-            className="pl-9"
+            placeholder="Pesquisar agendamentos"
+            aria-label="Pesquisar agendamentos"
+            className="rounded-xl bg-card pl-9"
           />
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={companyId ?? undefined} onValueChange={onCompanyChange}>
-            <SelectTrigger className="w-full gap-2 sm:w-44">
-              <Building2 className="h-4 w-4 text-muted-foreground" />
-              <SelectValue placeholder="Empresa" />
-            </SelectTrigger>
-            <SelectContent>
-              {companies.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-            <SelectTrigger className="w-full gap-2 sm:w-40">
-              <Filter className="h-4 w-4 text-muted-foreground" />
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os status</SelectItem>
-              <SelectItem value="active">Ativo</SelectItem>
-              <SelectItem value="paused">Pausado</SelectItem>
-              <SelectItem value="finished">Finalizado</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select value={sort} onValueChange={(v) => setSort(v as SortOption)}>
-            <SelectTrigger className="w-full gap-2 sm:w-44">
-              <ArrowDownUp className="h-4 w-4 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="next">Próxima execução</SelectItem>
-              <SelectItem value="recent">Mais recentes</SelectItem>
-              <SelectItem value="name">Nome</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <PillRow>
+          <FilterPill
+            label="Status"
+            value={statusFilter}
+            onChange={(v) => setStatusFilter(v as StatusFilter)}
+            options={[
+              { value: "all", label: "Todos os status" },
+              { value: "active", label: "Ativo" },
+              { value: "paused", label: "Pausado" },
+              { value: "finished", label: "Finalizado" },
+            ]}
+          />
+          <FilterPill
+            label="Ordenar"
+            value={sort}
+            allValue={sort}
+            onChange={(v) => setSort(v as SortOption)}
+            options={[
+              { value: "next", label: "Próxima execução" },
+              { value: "recent", label: "Mais recentes" },
+              { value: "name", label: "Nome" },
+            ]}
+          />
+        </PillRow>
       </div>
 
       {/* Lista */}
@@ -190,7 +153,7 @@ export function SchedulesTab({
         </div>
       ) : filtered.length === 0 ? (
         <Card className="border-dashed bg-card">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+          <CardContent className="flex flex-col items-center justify-center py-8 text-center">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
               <CalendarClock className="h-7 w-7 text-muted-foreground" />
             </div>
@@ -340,6 +303,9 @@ function ScheduleRow({
           {schedule.folder_name || "Sem pasta"} · {formatScheduleFrequency(schedule)} ·{" "}
           {formatTimeBR(schedule.execution_time)}
         </p>
+        <p className="truncate text-xs text-muted-foreground sm:hidden">
+          Próxima: {formatDateTimeBR(schedule.next_execution)}
+        </p>
       </div>
 
       {/* Próxima execução */}
@@ -356,7 +322,7 @@ function ScheduleRow({
       </Badge>
 
       {/* Ações */}
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="hidden shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 lg:flex">
         {status !== "finished" && (
           <Button
             variant="ghost"

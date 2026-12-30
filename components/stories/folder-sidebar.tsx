@@ -47,6 +47,8 @@ import {
   FOLDER_STATUS_DOT,
 } from "@/lib/utils/schedule-display"
 
+import { PillRow } from "@/components/shared/screen-kit"
+
 export type FolderFilter = "all" | "none" | string
 
 interface FolderSidebarProps {
@@ -62,6 +64,11 @@ interface FolderSidebarProps {
   onRename: (id: string, name: string) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onSchedule: (folder: StoryFolder) => void
+  /** Renomear/excluir também são abertos pelo resumo da pasta (celular). */
+  renaming: StoryFolder | null
+  onRenamingChange: (folder: StoryFolder | null) => void
+  deleting: StoryFolder | null
+  onDeletingChange: (folder: StoryFolder | null) => void
 }
 
 export function FolderSidebar({
@@ -76,6 +83,10 @@ export function FolderSidebar({
   onRename,
   onDelete,
   onSchedule,
+  renaming,
+  onRenamingChange: setRenaming,
+  deleting,
+  onDeletingChange: setDeleting,
 }: FolderSidebarProps) {
   // Mapa folderId -> automação, para exibir o indicador e o rótulo da ação.
   const automationByFolder = new Map<string, StoryAutomation>()
@@ -83,13 +94,42 @@ export function FolderSidebar({
     if (a.folder_id) automationByFolder.set(a.folder_id, a)
   }
   const [creating, setCreating] = useState(false)
-  const [renaming, setRenaming] = useState<StoryFolder | null>(null)
-  const [deleting, setDeleting] = useState<StoryFolder | null>(null)
 
   return (
     <>
-      <aside className="flex w-full shrink-0 flex-col rounded-xl border border-border bg-card lg:w-64">
-        <div className="flex items-center justify-between border-b border-border p-3">
+      {/* Celular: pastas numa linha que desliza, para as mídias ficarem no topo */}
+      <PillRow className="lg:hidden">
+        <FolderChip label="Todas" count={totalCount} active={active === "all"} onClick={() => onSelect("all")} />
+        {folders.map((folder) => {
+          const status = getFolderAutomationStatus(
+            automationByFolder.get(folder.id),
+            activeCountByFolder.get(folder.id) ?? 0,
+          )
+          return (
+            <FolderChip
+              key={folder.id}
+              label={folder.name}
+              count={folder.content_count ?? 0}
+              active={active === folder.id}
+              onClick={() => onSelect(folder.id)}
+              dot={FOLDER_STATUS_DOT[status]}
+              status={FOLDER_STATUS_LABELS[status]}
+            />
+          )
+        })}
+        <FolderChip label="Sem pasta" count={noFolderCount} active={active === "none"} onClick={() => onSelect("none")} />
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          className="flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-border px-3.5 text-sm font-semibold text-muted-foreground"
+        >
+          <Plus className="h-4 w-4" />
+          Pasta
+        </button>
+      </PillRow>
+
+      <aside className="hidden w-60 shrink-0 flex-col self-start rounded-xl border border-border bg-card lg:flex">
+        <div className="flex items-center justify-between border-b border-border py-2 pl-3 pr-2">
           <h2 className="text-sm font-semibold text-foreground">Pastas</h2>
           <Button
             variant="ghost"
@@ -151,7 +191,7 @@ export function FolderSidebar({
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
+                          className="h-6 w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
                           onClick={(e) => e.stopPropagation()}
                           aria-label={`Ações da pasta ${folder.name}`}
                         >
@@ -239,6 +279,38 @@ export function FolderSidebar({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+function FolderChip({
+  label,
+  count,
+  active,
+  onClick,
+  dot,
+  status,
+}: {
+  label: string
+  count: number
+  active: boolean
+  onClick: () => void
+  dot?: string
+  status?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={`${label}, ${count} mídias${status ? `, ${status}` : ""}`}
+      onClick={onClick}
+      className={`flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors ${
+        active ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground"
+      }`}
+    >
+      {dot && <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />}
+      <span className="max-w-40 truncate">{label}</span>
+      <span className="font-medium opacity-70">{count}</span>
+    </button>
   )
 }
 

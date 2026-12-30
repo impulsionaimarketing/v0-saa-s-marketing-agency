@@ -8,6 +8,7 @@ import type { StoryContent } from "@/lib/types/stories"
 interface SortableContentCardProps {
   content: StoryContent
   selected: boolean
+  showFolder?: boolean
   onToggleSelect: (id: string, shiftKey: boolean) => void
   onEdit: (content: StoryContent) => void
   onSchedule: (content: StoryContent) => void
