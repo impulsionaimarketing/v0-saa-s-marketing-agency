@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ChevronLeft, ChevronRight, CalendarClock } from "lucide-react"
+import { folderSendsOn, type FolderPlan } from "@/lib/stories/folder-plans"
 import type { StorySchedule } from "@/lib/types/stories"
 import {
   getScheduleDisplayStatus,
@@ -16,6 +17,8 @@ import { EditScheduleDialog } from "@/components/stories/edit-schedule-dialog"
 
 interface CalendarTabProps {
   schedules: StorySchedule[]
+  folderPlans: FolderPlan[]
+  onOpenFolder: (plan: FolderPlan) => void
   loading: boolean
   onUpdate: (id: string, config: import("@/lib/types/stories").ScheduleConfigInput) => Promise<void>
   onAction: (id: string, action: "pause" | "resume" | "duplicate") => Promise<void>
@@ -89,6 +92,8 @@ function occursOn(schedule: StorySchedule, day: Date): boolean {
 
 export function CalendarTab({
   schedules,
+  folderPlans,
+  onOpenFolder,
   loading,
   onUpdate,
   onAction,
@@ -195,8 +200,10 @@ export function CalendarTab({
                 const inMonth = day.getMonth() === month
                 const isToday = sameDay(day, today)
                 const events = eventsForDay(day)
-                const shown = events.slice(0, 3)
-                const extra = events.length - shown.length
+                const plans = folderPlans.filter((p) => folderSendsOn(p, day))
+                const shownPlans = plans.slice(0, 3)
+                const shown = events.slice(0, 3 - shownPlans.length)
+                const extra = plans.length + events.length - shownPlans.length - shown.length
                 return (
                   <div
                     key={idx}
@@ -218,6 +225,24 @@ export function CalendarTab({
                       </span>
                     </div>
                     <div className="space-y-1">
+                      {shownPlans.map((plan) => {
+                        const label = `Pasta ${plan.folder.name}: ${plan.perSend} ${plan.perSend === 1 ? "story" : "stories"}`
+                        return (
+                          <button
+                            key={plan.automation.id}
+                            type="button"
+                            onClick={() => onOpenFolder(plan)}
+                            title={label}
+                            aria-label={`${formatTimeBR(plan.automation.execution_time)}, ${label}`}
+                            className="flex w-full items-center gap-1 rounded border-l-2 border-success bg-success/15 px-1 py-1 text-left text-[11px] leading-tight text-foreground transition-opacity hover:opacity-80 sm:px-1.5"
+                          >
+                            <span className="shrink-0 font-medium">{formatTimeBR(plan.automation.execution_time)}</span>
+                            <span className="hidden truncate sm:inline">
+                              {plan.folder.name} ({plan.perSend})
+                            </span>
+                          </button>
+                        )
+                      })}
                       {shown.map((s) => {
                         const status = getScheduleDisplayStatus(s)
                         return (
@@ -251,12 +276,15 @@ export function CalendarTab({
       {!loading && (
         <div className="flex flex-wrap items-center gap-4 px-1 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-primary" /> Ativo
+            <span className="h-2.5 w-2.5 rounded-full bg-success" /> Pasta
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-primary" /> Mídia avulsa
           </span>
           <span className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Pausado
           </span>
-          {visibleSchedules.length === 0 && (
+          {visibleSchedules.length === 0 && !folderPlans.some((p) => p.next) && (
             <span className="flex items-center gap-1.5">
               <CalendarClock className="h-3.5 w-3.5" /> Nenhuma publicação programada
             </span>

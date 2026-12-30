@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ProtectedRoute } from "@/components/auth/protected-route"
 import { ModuleAccessWrapper } from "@/components/auth/module-access-wrapper"
 import { AppShell } from "@/components/layout/app-shell"
@@ -19,6 +19,8 @@ import { ContentsTab } from "@/components/stories/contents-tab"
 import { SchedulesTab } from "@/components/stories/schedules-tab"
 import { CalendarTab } from "@/components/stories/calendar-tab"
 import { InstagramImportModal } from "@/components/stories/instagram-import-modal"
+import { ScheduleFolderDialog } from "@/components/stories/schedule-folder-dialog"
+import { buildFolderPlans, type FolderPlan } from "@/lib/stories/folder-plans"
 import type { InstagramAccount } from "@/lib/data/clients"
 
 interface Company {
@@ -101,6 +103,13 @@ export default function StoriesAutomaticosPage() {
     deleteSchedule,
   } = useStories(companyId)
 
+  // Envios das pastas, para Agendamentos e Calendário
+  const folderPlans = useMemo(
+    () => buildFolderPlans(folders, automations, contents),
+    [folders, automations, contents],
+  )
+  const [openPlan, setOpenPlan] = useState<FolderPlan | null>(null)
+
   return (
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="stories_automaticos" moduleDisplayName="Stories Automáticos">
@@ -169,6 +178,8 @@ export default function StoriesAutomaticosPage() {
               <TabsContent value="schedules" className="mt-1">
                 <SchedulesTab
                   schedules={schedules}
+                  folderPlans={folderPlans}
+                  onOpenFolder={setOpenPlan}
                   loading={loading}
                   onUpdate={updateSchedule}
                   onAction={scheduleAction}
@@ -179,6 +190,8 @@ export default function StoriesAutomaticosPage() {
               <TabsContent value="calendar" className="mt-1">
                 <CalendarTab
                   schedules={schedules}
+                  folderPlans={folderPlans}
+                  onOpenFolder={setOpenPlan}
                   loading={loading}
                   onUpdate={updateSchedule}
                   onAction={scheduleAction}
@@ -187,6 +200,16 @@ export default function StoriesAutomaticosPage() {
               </TabsContent>
             </Tabs>
           </div>
+
+          <ScheduleFolderDialog
+            open={!!openPlan}
+            folder={openPlan?.folder ?? null}
+            automation={openPlan?.automation ?? null}
+            instagramAccounts={companies.find((c) => c.id === companyId)?.instagram_accounts ?? []}
+            onClose={() => setOpenPlan(null)}
+            onSave={saveFolderAutomation}
+            onRemove={removeFolderAutomation}
+          />
 
           <InstagramImportModal
             companyId={companyId}

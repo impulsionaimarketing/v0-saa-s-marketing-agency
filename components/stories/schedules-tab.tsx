@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { FilterPill, PillRow } from "@/components/shared/screen-kit"
+import type { FolderPlan } from "@/lib/stories/folder-plans"
+import { FilterPill, PillRow, SectionTitle, StatusTag } from "@/components/shared/screen-kit"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +21,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import {
   Search,
+  ChevronRight,
+  Folder,
   CalendarClock,
   Video,
   Image as ImageIcon,
@@ -32,7 +35,9 @@ import { toast } from "sonner"
 import type { StorySchedule, ScheduleConfigInput } from "@/lib/types/stories"
 import {
   getScheduleDisplayStatus,
+  formatAutomationFrequency,
   formatScheduleFrequency,
+  FOLDER_STATUS_LABELS,
   formatDateTimeBR,
   formatTimeBR,
   SCHEDULE_DISPLAY_STATUS_LABELS,
@@ -47,6 +52,8 @@ type SortOption = "next" | "recent" | "name"
 
 interface SchedulesTabProps {
   schedules: StorySchedule[]
+  folderPlans: FolderPlan[]
+  onOpenFolder: (plan: FolderPlan) => void
   loading: boolean
   onUpdate: (id: string, config: ScheduleConfigInput) => Promise<void>
   onAction: (id: string, action: "pause" | "resume" | "duplicate") => Promise<void>
@@ -55,6 +62,8 @@ interface SchedulesTabProps {
 
 export function SchedulesTab({
   schedules,
+  folderPlans,
+  onOpenFolder,
   loading,
   onUpdate,
   onAction,
@@ -92,6 +101,17 @@ export function SchedulesTab({
     })
     return sorted
   }, [schedules, statusFilter, search, sort])
+
+  const visiblePlans = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return folderPlans
+      .filter((p) => (statusFilter === "all" || p.status === statusFilter) && p.folder.name.toLowerCase().includes(q))
+      .sort((a, b) => {
+        if (sort === "name") return a.folder.name.localeCompare(b.folder.name)
+        if (sort === "recent") return new Date(b.automation.created_at).getTime() - new Date(a.automation.created_at).getTime()
+        return (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity) || 0
+      })
+  }, [folderPlans, statusFilter, search, sort])
 
   const handleToggle = async (schedule: StorySchedule) => {
     const status = getScheduleDisplayStatus(schedule)
@@ -151,7 +171,7 @@ export function SchedulesTab({
             <Skeleton key={i} className="h-20 w-full rounded-xl" />
           ))}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : filtered.length === 0 && visiblePlans.length === 0 ? (
         <Card className="border-dashed bg-card">
           <CardContent className="flex flex-col items-center justify-center py-8 text-center">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
@@ -165,12 +185,21 @@ export function SchedulesTab({
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
               {search || statusFilter !== "all"
                 ? "Tente ajustar a pesquisa ou os filtros."
-                : "Programe mídias na aba Conteúdos para vê-las aqui."}
+                : "Programe uma pasta ou mídias na aba Conteúdos para vê-las aqui."}
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-2">
+          {visiblePlans.length > 0 && <SectionTitle>Pastas</SectionTitle>}
+          {visiblePlans.map((plan) => (
+            <FolderPlanRow key={plan.automation.id} plan={plan} onOpen={() => onOpenFolder(plan)} />
+          ))}
+          {filtered.length > 0 && folderPlans.length > 0 && (
+            <div className="pt-2">
+              <SectionTitle>Mídias avulsas</SectionTitle>
+            </div>
+          )}
           {filtered.map((schedule) => (
             <ScheduleRow
               key={schedule.id}
@@ -239,6 +268,43 @@ export function SchedulesTab({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+function FolderPlanRow({ plan, onOpen }: { plan: FolderPlan; onOpen: () => void }) {
+  const { folder, automation, status, next, perSend } = plan
+  const stuck = status === "active" && !next
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:bg-muted/40"
+    >
+      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-secondary">
+        <Folder className="h-6 w-6 text-muted-foreground" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-sm font-medium text-foreground">{folder.name}</span>
+          <StatusTag tone={stuck || status === "paused" ? "warning" : status === "active" ? "success" : "neutral"}>
+            {stuck ? "Sem envio" : FOLDER_STATUS_LABELS[status]}
+          </StatusTag>
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          {formatAutomationFrequency(automation)}, {formatTimeBR(automation.execution_time)}
+          {perSend > 0 && ` · ${perSend} ${perSend === 1 ? "story" : "stories"} por envio`}
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          {next
+            ? `Próxima: ${formatDateTimeBR(next.toISOString())}`
+            : stuck
+              ? "Nenhum envio marcado. Confira as mídias: precisam ser vídeo ou JPG."
+              : "Nenhum envio marcado."}
+        </span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </button>
   )
 }
 
