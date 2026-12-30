@@ -19,8 +19,8 @@ const tileClass =
   'relative flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl bg-secondary px-1 py-3 text-center text-xs font-medium leading-tight outline-none transition-colors active:bg-accent focus-visible:ring-2 focus-visible:ring-ring'
 
 function BlockedIcon({ moduleName }: { moduleName: string }) {
-  const { isBlocked } = useModuleAccess(moduleName)
-  return isBlocked ? <Lock className="absolute right-2 top-2 h-3.5 w-3.5 text-destructive" aria-label="Sem acesso" /> : null
+  const { canView, isBlocked, isLoading } = useModuleAccess(moduleName)
+  return !isLoading && (isBlocked || !canView) ? <Lock className="absolute right-2 top-2 h-3.5 w-3.5 text-destructive" aria-label="Sem acesso" /> : null
 }
 
 function Tab({ item, active }: { item: NavItem; active: boolean }) {

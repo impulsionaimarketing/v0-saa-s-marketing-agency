@@ -14,8 +14,8 @@ interface SidebarProps {
 }
 
 function BlockedIcon({ moduleName }: { moduleName: string }) {
-  const { isBlocked } = useModuleAccess(moduleName)
-  return isBlocked ? <Lock className="h-4 w-4 text-destructive" /> : null
+  const { canView, isBlocked, isLoading } = useModuleAccess(moduleName)
+  return !isLoading && (isBlocked || !canView) ? <Lock className="h-4 w-4 text-destructive" /> : null
 }
 
 // Menu lateral do computador. No celular a navegação fica em mobile-nav.tsx

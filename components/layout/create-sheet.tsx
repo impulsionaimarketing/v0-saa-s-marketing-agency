@@ -24,8 +24,8 @@ interface CreateOption {
 const OPTIONS: CreateOption[] = [
   { label: 'Demanda', icon: ClipboardList, moduleName: 'demandas', form: 'demanda' },
   { label: 'Produção', icon: Film, moduleName: 'producoes', form: 'producao' },
-  { label: 'Publicação', icon: Send, href: '/publicacoes?novo=1' },
-  { label: 'Item no calendário', icon: CalendarDays, href: '/calendario?novo=1' },
+  { label: 'Publicação', icon: Send, moduleName: 'producoes', href: '/publicacoes?novo=1' },
+  { label: 'Item no calendário', icon: CalendarDays, moduleName: 'demandas', href: '/calendario?novo=1' },
   { label: 'Lead', icon: Kanban, moduleName: 'crm', form: 'lead' },
   { label: 'Cliente', icon: Users, moduleName: 'clientes', form: 'cliente' },
   { label: 'Pagamento', icon: CreditCard, moduleName: 'cobrancas', form: 'pagamento' },
@@ -50,7 +50,7 @@ function OptionButton({ option, disabled, onPick }: { option: CreateOption; disa
       {disabled && <Lock className="h-4 w-4 text-destructive" aria-label="Sem acesso" />}
     </>
   )
-  if (option.href) return <a href={option.href} className={optionClass}>{content}</a>
+  if (option.href && !disabled) return <a href={option.href} className={optionClass}>{content}</a>
   return (
     <button type="button" disabled={disabled} onClick={() => option.form && onPick(option.form)} className={optionClass}>
       {content}

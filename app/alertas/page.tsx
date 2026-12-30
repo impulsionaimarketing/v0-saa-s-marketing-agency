@@ -1,4 +1,6 @@
 import { Suspense } from 'react'
+import { ModuleAccessWrapper } from '@/components/auth/module-access-wrapper'
+import { ProtectedRoute } from '@/components/auth/protected-route'
 import { AppShell } from '@/components/layout/app-shell'
 import { AlertsPanel } from '@/components/alerts/alerts-panel'
 import { Card, CardContent } from '@/components/ui/card'
@@ -32,19 +34,23 @@ function AlertsSkeleton() {
 
 export default function AlertasPage() {
   return (
-    <AppShell>
-      <div className="space-y-4">
-        {/* Page header */}
-        <div>
-          <h1 className="text-2xl font-bold">Alertas</h1>
-          <p className="hidden text-muted-foreground sm:block">Monitore problemas que requerem atenção</p>
-        </div>
+    <ProtectedRoute>
+      <ModuleAccessWrapper moduleName="alertas" moduleDisplayName="Alertas">
+        <AppShell>
+          <div className="space-y-4">
+            {/* Page header */}
+            <div>
+              <h1 className="text-2xl font-bold">Alertas</h1>
+              <p className="hidden text-muted-foreground sm:block">Monitore problemas que requerem atenção</p>
+            </div>
 
-        {/* Content */}
-        <Suspense fallback={<AlertsSkeleton />}>
-          <AlertsPanel />
-        </Suspense>
-      </div>
-    </AppShell>
+            {/* Content */}
+            <Suspense fallback={<AlertsSkeleton />}>
+              <AlertsPanel />
+            </Suspense>
+          </div>
+        </AppShell>
+      </ModuleAccessWrapper>
+    </ProtectedRoute>
   )
 }

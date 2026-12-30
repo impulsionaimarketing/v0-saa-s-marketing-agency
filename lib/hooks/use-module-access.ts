@@ -11,7 +11,7 @@ export interface ModuleAccess {
 }
 
 export function useModuleAccess(moduleName: string) {
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
   const [access, setAccess] = useState<ModuleAccess>({
     canView: false,
     canEdit: false,
@@ -20,8 +20,9 @@ export function useModuleAccess(moduleName: string) {
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    checkAccess()
-  }, [user, moduleName])
+    // Espera saber quem está logado, para não piscar "Acesso negado"
+    if (!loading) checkAccess()
+  }, [user, loading, moduleName])
 
   const checkAccess = async () => {
     if (!user?.id) {

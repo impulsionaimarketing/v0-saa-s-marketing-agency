@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FilterPill, PillRow, SectionTitle, Segmented } from '@/components/shared/screen-kit'
 import { MonthAgenda, dayTitle } from '@/components/shared/month-agenda'
+import { useModuleAccess } from '@/lib/hooks/use-module-access'
 import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -38,7 +39,11 @@ export function CalendarContent() {
   const [cursor, setCursor] = useState(new Date())
   const [typeFilter, setTypeFilter] = useState(ALL)
   const [clientFilter, setClientFilter] = useState(ALL)
-  const [items, setItems] = useState<CalendarItem[]>([])
+  const [allItems, setItems] = useState<CalendarItem[]>([])
+  // Cobranças trazem o valor de cada cliente: só para quem tem acesso a elas
+  const payments = useModuleAccess('cobrancas')
+  const seesPayments = payments.canView && !payments.isBlocked
+  const items = seesPayments ? allItems : allItems.filter((i) => i.source !== 'cobranca')
   const [loading, setLoading] = useState(true)
   const [clients, setClients] = useState<{ id: string; name: string }[]>([])
   const [users, setUsers] = useState<{ id: string; name: string }[]>([])
