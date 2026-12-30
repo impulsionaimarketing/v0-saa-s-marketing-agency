@@ -25,4 +25,13 @@ export const STATUS_COLOR: Record<PublicationStatus, string> = {
   falhou: '#EF4444',
 }
 
+export const STATUS_TONE: Record<PublicationStatus, 'danger' | 'warning' | 'success' | 'neutral'> = {
+  rascunho: 'neutral',
+  pronta: 'neutral',
+  agendada: 'warning',
+  publicando: 'warning',
+  publicada: 'success',
+  falhou: 'danger',
+}
+
 export const CAPTION_LIMIT = 2200

@@ -4,14 +4,6 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   AlertDialog,
@@ -23,23 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { 
-  PlusCircle, 
-  Search, 
-  Video, 
-  Image as ImageIcon, 
-  Calendar, 
-  LayoutGrid, 
-  Columns3, 
-  List,
-  CheckSquare,
-  X,
-  Link as LinkIcon,
-  Loader2,
-  MessageSquare,
-  Trash2,
-  ExternalLink,
-} from 'lucide-react'
+import { PlusCircle, Search, Calendar, LayoutGrid, Columns3, List, CheckSquare, X, Link as LinkIcon, Loader2, MessageSquare, Trash2, ExternalLink } from 'lucide-react'
 import { ProtectedRoute } from '@/components/auth/protected-route'
 import { ModuleAccessWrapper } from '@/components/auth/module-access-wrapper'
 import { AppShell } from '@/components/layout/app-shell'
@@ -50,6 +26,9 @@ import { ApprovalLinkDialog, type ApprovalLinkInfo } from '@/components/producti
 import { PENDING_STATUSES } from '@/lib/approval/rules'
 import { useAuth } from '@/lib/hooks/use-auth'
 import { toast } from 'sonner'
+import type { LucideIcon } from 'lucide-react'
+import { FilterPill, PillRow } from '@/components/shared/screen-kit'
+import { cn } from '@/lib/utils'
 
 interface ProductionFile {
   id: string
@@ -95,6 +74,14 @@ const STATUS_OPTIONS = [
 ]
 
 type ViewMode = 'feed' | 'kanban' | 'calendar' | 'list' | 'changes'
+
+const VIEW_MODES: { value: ViewMode; label: string; icon: LucideIcon }[] = [
+  { value: 'feed', label: 'Feed', icon: LayoutGrid },
+  { value: 'kanban', label: 'Kanban', icon: Columns3 },
+  { value: 'calendar', label: 'Calendário', icon: Calendar },
+  { value: 'list', label: 'Lista', icon: List },
+  { value: 'changes', label: 'Alterações', icon: MessageSquare },
+]
 
 export default function ProducaoPage() {
   const { user } = useAuth()
@@ -375,17 +362,17 @@ export default function ProducaoPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="producoes" moduleDisplayName="Produções">
         <AppShell>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Header */}
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div>
                 <h1 className="text-2xl font-bold text-foreground">Produção de Conteúdo</h1>
-                <p className="text-muted-foreground mt-1">
+                <p className="mt-1 hidden text-muted-foreground sm:block">
                   Planeje, produza e aprove conteúdos dos seus clientes.
                 </p>
               </div>
               
-              <div className="flex gap-2">
+              <div className="grid auto-cols-fr grid-flow-col gap-2 sm:flex">
                 {!selectionMode ? (
                   <>
                     <Button variant="outline" className="gap-2" onClick={() => setSelectionMode(true)}>
@@ -453,67 +440,61 @@ export default function ProducaoPage() {
               </div>
             )}
 
+            {/* View Mode */}
+            <div role="group" aria-label="Visão" className="scrollbar-hide -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+              {VIEW_MODES.map(({ value, label, icon: Icon }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={viewMode === value}
+                  onClick={() => setViewMode(value)}
+                  className={cn(
+                    'flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors sm:h-9',
+                    viewMode === value ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {/* Filters Row */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:flex-wrap">
-              <div className="relative flex-1 min-w-[200px] max-w-md">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="relative lg:w-72">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
+                  type="search"
                   placeholder="Buscar conteúdos..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="pl-9 bg-background border-border"
+                  className="pl-9"
                 />
               </div>
-
-              <Select value={filterClient} onValueChange={setFilterClient}>
-                <SelectTrigger className="w-full sm:w-44 bg-background border-border">
-                  <SelectValue placeholder="Cliente" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os clientes</SelectItem>
-                  {productionClients.map((client) => (
-                    <SelectItem key={client.id} value={client.id}>
-                      {client.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={filterStatus} onValueChange={setFilterStatus}>
-                <SelectTrigger className="w-full sm:w-44 bg-background border-border">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os status</SelectItem>
-                  {STATUS_OPTIONS.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {status}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={filterType} onValueChange={setFilterType}>
-                <SelectTrigger className="w-full sm:w-36 bg-background border-border">
-                  <SelectValue placeholder="Tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  <SelectItem value="Vídeo">
-                    <span className="flex items-center gap-2">
-                      <Video className="h-4 w-4" />
-                      Vídeo
-                    </span>
-                  </SelectItem>
-                  <SelectItem value="Arte">
-                    <span className="flex items-center gap-2">
-                      <ImageIcon className="h-4 w-4" />
-                      Arte
-                    </span>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
+              <PillRow>
+                <FilterPill
+                  label="Cliente"
+                  value={filterClient}
+                  onChange={setFilterClient}
+                  options={[{ value: 'all', label: 'Todos os clientes' }, ...productionClients.map((client) => ({ value: client.id, label: client.name }))]}
+                />
+                <FilterPill
+                  label="Status"
+                  value={filterStatus}
+                  onChange={setFilterStatus}
+                  options={[{ value: 'all', label: 'Todos os status' }, ...STATUS_OPTIONS.map((status) => ({ value: status, label: status }))]}
+                />
+                <FilterPill
+                  label="Tipo"
+                  value={filterType}
+                  onChange={setFilterType}
+                  options={[
+                    { value: 'all', label: 'Vídeo e arte' },
+                    { value: 'Vídeo', label: 'Vídeo' },
+                    { value: 'Arte', label: 'Arte' },
+                  ]}
+                />
+              </PillRow>
               {filterClient !== 'all' && (
                 <div className="flex items-center gap-2">
                   <Button
@@ -535,32 +516,6 @@ export default function ProducaoPage() {
                 </div>
               )}
             </div>
-
-            {/* View Mode Tabs */}
-            <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)} className="w-full">
-              <TabsList className="bg-muted/50 p-1">
-                <TabsTrigger value="feed" className="gap-2 data-[state=active]:bg-background">
-                  <LayoutGrid className="h-4 w-4" />
-                  <span className="hidden sm:inline">Feed</span>
-                </TabsTrigger>
-                <TabsTrigger value="kanban" className="gap-2 data-[state=active]:bg-background">
-                  <Columns3 className="h-4 w-4" />
-                  <span className="hidden sm:inline">Kanban</span>
-                </TabsTrigger>
-                <TabsTrigger value="calendar" className="gap-2 data-[state=active]:bg-background">
-                  <Calendar className="h-4 w-4" />
-                  <span className="hidden sm:inline">Calendário</span>
-                </TabsTrigger>
-                <TabsTrigger value="list" className="gap-2 data-[state=active]:bg-background">
-                  <List className="h-4 w-4" />
-                  <span className="hidden sm:inline">Lista</span>
-                </TabsTrigger>
-                <TabsTrigger value="changes" className="gap-2 data-[state=active]:bg-background">
-                  <MessageSquare className="h-4 w-4" />
-                  <span className="hidden sm:inline">Alterações</span>
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
 
             {/* Content Views */}
             <div className="min-h-[400px]">

@@ -4,6 +4,9 @@ import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight, Video, Image as ImageIcon } from 'lucide-react'
+import { eachDayOfInterval, endOfMonth, endOfWeek, isSameDay, startOfMonth, startOfWeek } from 'date-fns'
+import { MonthAgenda } from '@/components/shared/month-agenda'
+import { StatusTag } from '@/components/shared/screen-kit'
 import { cn } from '@/lib/utils'
 
 interface ProductionFile {
@@ -136,6 +139,7 @@ function CalendarCell({
 
 export function CalendarView({ productions, onSelect }: CalendarViewProps) {
   const [currentDate, setCurrentDate] = useState(new Date())
+  const [selectedDay, setSelectedDay] = useState(new Date())
   
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
@@ -148,14 +152,17 @@ export function CalendarView({ productions, onSelect }: CalendarViewProps) {
 
   const goToPrevMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1))
+    setSelectedDay(new Date(year, month - 1, 1))
   }
 
   const goToNextMonth = () => {
     setCurrentDate(new Date(year, month + 1, 1))
+    setSelectedDay(new Date(year, month + 1, 1))
   }
 
   const goToToday = () => {
     setCurrentDate(new Date())
+    setSelectedDay(new Date())
   }
 
   const getProductionsForDay = (day: number, isCurrentMonthDay: boolean) => {
@@ -201,10 +208,12 @@ export function CalendarView({ productions, onSelect }: CalendarViewProps) {
     })
   }
 
+  const productionsOf = (day: Date) => productions.filter((p) => p.post_date && isSameDay(new Date(p.post_date), day))
+
   return (
-    <div className="bg-card rounded-xl border border-border overflow-hidden">
+    <div className="sm:overflow-hidden sm:rounded-2xl sm:border sm:bg-card">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+      <div className="mb-3 flex items-center justify-between sm:mb-0 sm:border-b sm:px-4 sm:py-3">
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-semibold text-foreground">
             {MONTHS[month]} {year}
@@ -223,8 +232,36 @@ export function CalendarView({ productions, onSelect }: CalendarViewProps) {
         </div>
       </div>
 
+      <div className="sm:hidden">
+        <MonthAgenda
+          days={eachDayOfInterval({ start: startOfWeek(startOfMonth(currentDate)), end: endOfWeek(endOfMonth(currentDate)) })}
+          month={currentDate}
+          selected={selectedDay}
+          onSelect={setSelectedDay}
+          countFor={(day) => productionsOf(day).length}
+        >
+          {productionsOf(selectedDay).length === 0 ? (
+            <p className="py-3 text-sm text-muted-foreground">Dia livre.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {productionsOf(selectedDay).map((production) => (
+                <li key={production.id}>
+                  <button type="button" onClick={() => onSelect(production)} className="flex min-h-16 w-full items-center gap-3 py-2 text-left">
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 font-semibold leading-snug">{production.title || production.notes || 'Sem título'}</span>
+                      <span className="block truncate text-sm text-muted-foreground">{production.client_name || 'Cliente'}, {production.type}</span>
+                    </span>
+                    <StatusTag>{production.status}</StatusTag>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </MonthAgenda>
+      </div>
+
       {/* Weekday headers */}
-      <div className="grid grid-cols-7 border-b border-border">
+      <div className="hidden grid-cols-7 border-b border-border sm:grid">
         {WEEKDAYS.map((day) => (
           <div key={day} className="py-2 text-center text-xs font-medium text-muted-foreground border-r border-border last:border-r-0">
             {day}
@@ -233,7 +270,7 @@ export function CalendarView({ productions, onSelect }: CalendarViewProps) {
       </div>
 
       {/* Calendar grid */}
-      <div className="grid grid-cols-7">
+      <div className="hidden grid-cols-7 sm:grid">
         {calendarDays.map((dayInfo, index) => (
           <CalendarCell
             key={index}

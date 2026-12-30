@@ -37,11 +37,11 @@ export default function ColaboradoresPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="usuarios" moduleDisplayName="Usuários">
         <AppShell>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Page header */}
             <div>
               <h1 className="text-2xl font-bold">Colaboradores</h1>
-              <p className="text-muted-foreground text-sm sm:text-base">Gerencie a equipe da agência</p>
+              <p className="hidden text-muted-foreground sm:block">Gerencie a equipe da agência</p>
             </div>
 
             {/* Content */}

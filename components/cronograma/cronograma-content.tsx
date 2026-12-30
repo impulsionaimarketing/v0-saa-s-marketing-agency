@@ -41,7 +41,7 @@ export function CronogramaContent() {
   // Dentro de uma pasta (cliente)
   if (selected) {
     return (
-      <div className="flex flex-col gap-4 p-3 sm:p-6">
+      <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <Button
             variant="ghost" size="icon" className="shrink-0" aria-label="Voltar para as pastas"
@@ -71,12 +71,11 @@ export function CronogramaContent() {
 
   // Lista de pastas
   return (
-    <div className="flex flex-col gap-4 p-3 sm:p-6">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <Calendar className="h-7 w-7 shrink-0 text-primary sm:h-8 sm:w-8" />
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Cronograma Mensal</h1>
-          <p className="text-sm text-muted-foreground">Uma pasta por cliente, com planejamentos e roteiros</p>
+          <h1 className="text-2xl font-bold">Cronograma Mensal</h1>
+          <p className="hidden text-muted-foreground sm:block">Uma pasta por cliente, com planejamentos e roteiros</p>
         </div>
       </div>
 
@@ -104,7 +103,7 @@ export function CronogramaContent() {
                 key={client.id}
                 type="button"
                 onClick={() => setSelected(client)}
-                className="flex flex-col items-start gap-2 rounded-xl border border-border bg-card p-4 text-left transition-colors active:bg-muted/50 sm:hover:bg-muted/30"
+                className="flex flex-col items-start gap-2 rounded-2xl border bg-card p-4 text-left transition-colors active:bg-muted/50 sm:hover:bg-muted/30"
               >
                 <Folder className="h-9 w-9 text-primary" fill="currentColor" fillOpacity={0.15} />
                 <span className="w-full line-clamp-2 text-sm font-medium leading-tight">{client.name}</span>

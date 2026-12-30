@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { sendReportsToWhatsApp, type SendResult } from '@/lib/reports/send'
 import { mergeGroups } from '@/lib/reports/visibility'
+import { FilterPill, PillRow } from '@/components/shared/screen-kit'
 import { cn } from '@/lib/utils'
 
 const STATUS_LABEL = { rascunho: 'Rascunho', enviado: 'Enviado', visualizado: 'Visualizado' } as const
@@ -204,7 +205,7 @@ export default function RelatoriosPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-bold">Relatórios</h1>
-                <p className="text-sm text-muted-foreground sm:text-base">Resumo de tráfego pago por cliente, em PDF e link</p>
+                <p className="hidden text-muted-foreground sm:block">Resumo de tráfego pago por cliente, em PDF e link</p>
               </div>
               <Button className="shrink-0 gap-2" onClick={() => setOpen(true)}>
                 <Plus className="h-4 w-4" />
@@ -212,24 +213,25 @@ export default function RelatoriosPage() {
               </Button>
             </div>
 
-            <div className="flex gap-2">
-              <Select value={clientFilter} onValueChange={setClientFilter}>
-                <SelectTrigger className="flex-1 bg-secondary border-border"><SelectValue placeholder="Cliente" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os clientes</SelectItem>
-                  {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-36 bg-secondary border-border"><SelectValue placeholder="Status" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  <SelectItem value="rascunho">Rascunho</SelectItem>
-                  <SelectItem value="enviado">Enviado</SelectItem>
-                  <SelectItem value="visualizado">Visualizado</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <PillRow>
+              <FilterPill
+                label="Cliente"
+                value={clientFilter}
+                onChange={setClientFilter}
+                options={[{ value: 'all', label: 'Todos os clientes' }, ...clients.map((c) => ({ value: c.id, label: c.name }))]}
+              />
+              <FilterPill
+                label="Status"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'all', label: 'Todos os status' },
+                  { value: 'rascunho', label: 'Rascunho' },
+                  { value: 'enviado', label: 'Enviado' },
+                  { value: 'visualizado', label: 'Visualizado' },
+                ]}
+              />
+            </PillRow>
 
             {loading ? (
               <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
@@ -257,7 +259,7 @@ export default function RelatoriosPage() {
                     <div
                       key={r.id}
                       className={cn(
-                        'flex items-center gap-3 rounded-lg border bg-card p-3 transition-colors',
+                        'flex items-center gap-3 rounded-2xl border bg-card p-3 transition-colors',
                         selected.has(r.id) ? 'border-primary bg-primary/5' : 'border-border',
                       )}
                     >

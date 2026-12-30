@@ -3,12 +3,10 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { AppShell } from '@/components/layout/app-shell'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ArrowLeft, Search, CheckSquare } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { ChevronRight, Search, CheckSquare } from 'lucide-react'
 
 interface Client {
   id: string
@@ -70,14 +68,14 @@ export default function OnboardingPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold">Onboarding de Clientes</h1>
-          <p className="text-muted-foreground text-sm sm:text-base">Selecione um cliente para acompanhar seu onboarding</p>
+          <h1 className="text-2xl font-bold">Onboarding de Clientes</h1>
+          <p className="hidden text-muted-foreground sm:block">Selecione um cliente para acompanhar seu onboarding</p>
         </div>
 
         <div className="relative">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Buscar cliente..."
             value={searchTerm}
@@ -105,31 +103,27 @@ export default function OnboardingPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="divide-y divide-border sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 lg:grid-cols-3">
             {filteredClients.map((client) => (
-              <Link key={client.id} href={`/onboarding/${encodeURIComponent(client.name)}`}>
-                <Card className="h-full cursor-pointer transition-all hover:shadow-lg hover:border-primary">
-                  <CardHeader>
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <CardTitle className="line-clamp-2">{client.name}</CardTitle>
-                        <CardDescription>{client.type}</CardDescription>
-                      </div>
-                      <CheckSquare className="h-5 w-5 text-primary" />
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    {client.email && (
-                      <p className="text-sm text-muted-foreground truncate">{client.email}</p>
-                    )}
-                    {client.phone && (
-                      <p className="text-sm text-muted-foreground">{client.phone}</p>
-                    )}
-                  </CardContent>
-                </Card>
-              </Link>
+              <li key={client.id}>
+                <Link
+                  href={`/onboarding/${encodeURIComponent(client.name)}`}
+                  className="flex h-full min-h-16 items-center gap-3 py-2 sm:rounded-2xl sm:border sm:bg-card sm:p-4 sm:transition-colors sm:hover:border-primary"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary">
+                    <CheckSquare className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 font-semibold leading-snug">{client.name}</span>
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {[client.type, client.phone, client.email].filter(Boolean).join(', ')}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
     </AppShell>

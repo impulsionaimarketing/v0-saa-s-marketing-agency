@@ -3,7 +3,6 @@
 import { useState, useTransition } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
@@ -15,6 +14,8 @@ import { MoreVertical, Edit, Trash2, Calendar, DollarSign, Building2 } from 'luc
 import { type Payment } from '@/lib/data/payments'
 import { markPaymentAsPaidAction, markPaymentAsUnpaidAction, deletePaymentAction } from '@/app/cobrancas/actions'
 import { cn } from '@/lib/utils'
+import { isPastDay, parseDay } from '@/lib/day'
+import { PaymentTag } from './payments-table'
 
 interface PaymentsGridProps {
   payments: Payment[]
@@ -61,11 +62,11 @@ export function PaymentsGrid({ payments, onUpdate, onEdit }: PaymentsGridProps) 
   }
 
   const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('pt-BR')
+    return parseDay(date).toLocaleDateString('pt-BR')
   }
 
   const isOverdue = (payment: Payment) => {
-    return !payment.is_paid && new Date(payment.due_date) < new Date()
+    return !payment.is_paid && isPastDay(payment.due_date)
   }
 
   if (payments.length === 0) {
@@ -77,7 +78,7 @@ export function PaymentsGrid({ payments, onUpdate, onEdit }: PaymentsGridProps) 
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {payments.map((payment) => (
         <Card
           key={payment.id}
@@ -149,15 +150,7 @@ export function PaymentsGrid({ payments, onUpdate, onEdit }: PaymentsGridProps) 
 
             <div className="flex items-center justify-between pt-2 border-t border-border">
               <span className="text-sm text-muted-foreground">Status</span>
-              {payment.is_paid ? (
-                <Badge variant="default" className="bg-success text-success-foreground">
-                  Pago
-                </Badge>
-              ) : isOverdue(payment) ? (
-                <Badge variant="destructive">Atrasado</Badge>
-              ) : (
-                <Badge variant="secondary">Pendente</Badge>
-              )}
+              <PaymentTag payment={payment} />
             </div>
 
             {payment.paid_date && (

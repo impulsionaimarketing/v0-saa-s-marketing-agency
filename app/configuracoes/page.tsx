@@ -73,11 +73,11 @@ export default function ConfiguracoesPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="configuracoes" moduleDisplayName="Configurações">
         <AppShell>
-          <div className="space-y-6 max-w-4xl">
+          <div className="max-w-4xl space-y-4">
             {/* Page header */}
             <div>
               <h1 className="text-2xl font-bold">Configurações</h1>
-              <p className="text-muted-foreground">Gerencie as configurações da plataforma</p>
+              <p className="hidden text-muted-foreground sm:block">Gerencie as configurações da plataforma</p>
             </div>
 
             {/* Profile Settings */}

@@ -28,7 +28,7 @@
   --chart-3: oklch(0.75 0.18 80);
   --chart-4: oklch(0.6 0.2 300);
   --chart-5: oklch(0.65 0.22 25);
-  --radius: 0.5rem;
+  --radius: 0.75rem;
   --sidebar: #121110;
   --sidebar-foreground: #F7F4F1;
   --sidebar-primary: #F5EFEA;
@@ -158,6 +158,69 @@
   }
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Cartões que já definem o próprio espaço interno não somam o espaço do cartão por fora */
+[data-slot='card']:has(> [data-slot='card-content']:only-child:is([class^='p-'], [class*=' p-'])),
+[data-slot='card']:has(> [data-slot='card-header']:is([class^='p-'], [class*=' p-'])) {
+  padding-block: 0;
+  gap: 0;
+}
+
+/* Celular: cartões mais compactos, alvos de toque de 44px e janelas que sobem de baixo */
+@media (width < 40rem) {
+  [data-slot='card']:not(
+      :has(> [data-slot='card-content']:only-child:is([class^='p-'], [class*=' p-'])),
+      :has(> [data-slot='card-header']:is([class^='p-'], [class*=' p-']))
+    ) {
+    padding-block: 1rem;
+    gap: 1rem;
+  }
+  [data-slot='card-header'].px-6,
+  [data-slot='card-content'].px-6 {
+    padding-inline: 1rem;
+  }
+  [data-slot='input'],
+  [data-slot='select-trigger'],
+  [data-slot='button'].h-9 {
+    min-height: 2.75rem;
+  }
+  [data-slot='button'].size-9 {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+  /* Menos de 16px faz o iPhone dar zoom ao tocar no campo */
+  [data-slot='input'],
+  textarea {
+    font-size: 1rem;
+  }
+  [data-slot='tabs-list'] {
+    height: auto;
+  }
+  [data-slot='tabs-trigger'] {
+    min-height: 2.5rem;
+  }
+  [data-slot='dropdown-menu-item'],
+  [data-slot='dropdown-menu-checkbox-item'],
+  [data-slot='select-item'] {
+    min-height: 2.75rem;
+  }
+  [data-slot='dialog-content'] {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    translate: none;
+    overflow-y: auto;
+    border-radius: 1.5rem 1.5rem 0 0;
+    padding: 1.25rem 1.125rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+  [data-slot='dialog-header'] {
+    text-align: left;
   }
 }
 

@@ -33,11 +33,11 @@ function AlertsSkeleton() {
 export default function AlertasPage() {
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Page header */}
         <div>
           <h1 className="text-2xl font-bold">Alertas</h1>
-          <p className="text-muted-foreground">Monitore problemas que requerem atenção</p>
+          <p className="hidden text-muted-foreground sm:block">Monitore problemas que requerem atenção</p>
         </div>
 
         {/* Content */}

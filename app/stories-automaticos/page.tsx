@@ -106,12 +106,12 @@ export default function StoriesAutomaticosPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="stories_automaticos" moduleDisplayName="Stories Automáticos">
         <AppShell>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Header */}
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div>
                 <h1 className="text-2xl font-bold text-foreground">Stories Automáticos</h1>
-                <p className="mt-1 text-muted-foreground">
+                <p className="mt-1 hidden text-muted-foreground sm:block">
                   Organize os conteúdos em pastas e acompanhe as publicações automáticas nos
                   Stories do Instagram.
                 </p>
@@ -138,22 +138,22 @@ export default function StoriesAutomaticosPage() {
 
             {/* Abas */}
             <Tabs defaultValue="contents" className="w-full">
-              <TabsList className="bg-muted/50 p-1">
-                <TabsTrigger value="contents" className="gap-2 data-[state=active]:bg-background">
-                  <Images className="h-4 w-4" />
-                  <span className="hidden sm:inline">Conteúdos</span>
+              <TabsList className="w-full rounded-xl bg-secondary p-1 sm:w-fit">
+                <TabsTrigger value="contents" className="gap-1.5 rounded-lg px-2 font-semibold data-[state=active]:bg-card sm:px-4">
+                  <Images className="hidden h-4 w-4 sm:block" />
+                  <span>Conteúdos</span>
                 </TabsTrigger>
-                <TabsTrigger value="schedules" className="gap-2 data-[state=active]:bg-background">
-                  <CalendarClock className="h-4 w-4" />
-                  <span className="hidden sm:inline">Agendamentos</span>
+                <TabsTrigger value="schedules" className="gap-1.5 rounded-lg px-2 font-semibold data-[state=active]:bg-card sm:px-4">
+                  <CalendarClock className="hidden h-4 w-4 sm:block" />
+                  <span>Agendamentos</span>
                 </TabsTrigger>
-                <TabsTrigger value="calendar" className="gap-2 data-[state=active]:bg-background">
-                  <CalendarDays className="h-4 w-4" />
-                  <span className="hidden sm:inline">Calendário</span>
+                <TabsTrigger value="calendar" className="gap-1.5 rounded-lg px-2 font-semibold data-[state=active]:bg-card sm:px-4">
+                  <CalendarDays className="hidden h-4 w-4 sm:block" />
+                  <span>Calendário</span>
                 </TabsTrigger>
               </TabsList>
 
-              <TabsContent value="contents" className="mt-6">
+              <TabsContent value="contents" className="mt-4">
                 <ContentsTab
                   contents={contents}
                   folders={folders}

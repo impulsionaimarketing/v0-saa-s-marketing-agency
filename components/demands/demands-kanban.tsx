@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, useTransition, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import {
@@ -18,26 +17,43 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Play, Plus, Search, Calendar, User, GripVertical, Loader2, Pencil, Trash2, ChevronDown, Check, AlertTriangle, Film, Palette, ExternalLink, Clock, ArrowUpDown, SlidersHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Search, GripVertical, Loader2, Pencil, Trash2, ChevronDown, Check, AlertTriangle, Film, Palette, ExternalLink, Clock, ArrowUpDown, SlidersHorizontal } from 'lucide-react'
 import { getDemands, updateDemandStatus, deleteDemand, type Demand } from '@/lib/data/demands'
 import { getClients } from '@/lib/data/clients'
 import { getUsers } from '@/lib/data/users'
 import { getVideoScriptByDemandId, type VideoScript } from '@/lib/data/video-scripts'
 import { getArteBriefByDemandId, type ArteBrief } from '@/lib/data/arte-briefs'
+import {
+  BOARD_CLASS,
+  BoardChips,
+  COLUMN_CLASS,
+  SectionTitle,
+  Segmented,
+  StatusTag,
+  useSnapBoard,
+} from '@/components/shared/screen-kit'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { DEMAND_FILTERS_KEY, DEMAND_FILTER_DEFAULTS } from '@/lib/demand-filters'
+import { toast } from 'sonner'
 import { DemandFormDialog } from './demand-form-dialog'
 import { DeleteDialog } from '@/components/shared/delete-dialog'
 import { cn } from '@/lib/utils'
+import { deadlineTime, parseDay, withTime } from '@/lib/day'
 import { useAuth } from '@/lib/hooks/use-auth'
 import { usePersistedFilters } from '@/lib/hooks/use-persisted-filters'
+import { useIsNarrow } from '@/lib/hooks/use-is-narrow'
 import { useDragScroll } from '@/lib/hooks/use-drag-scroll'
 
 type DemandStatus = Demand['status']
 
-const columns: { id: DemandStatus; title: string; color: string }[] = [
-  { id: 'A Fazer', title: 'A Fazer', color: 'bg-muted-foreground' },
-  { id: 'Em Produção', title: 'Fazendo', color: 'bg-warning' },
-  { id: 'Publicado', title: 'Feito', color: 'bg-success' },
+const columns: { id: DemandStatus; title: string }[] = [
+  { id: 'A Fazer', title: 'A Fazer' },
+  { id: 'Em Produção', title: 'Fazendo' },
+  { id: 'Publicado', title: 'Feito' },
 ]
+
+// Colunas longas (Feito passa de 180) abrem aos poucos
+const PAGE_SIZE = 20
 
 const areaColors: Record<string, string> = {
   'Arte': 'bg-chart-3/10 text-chart-3 border-chart-3/20',
@@ -73,15 +89,27 @@ function toLocalDateKey(deadline: string): string {
   return `${y}-${m}-${day}`
 }
 
+function agendaTitle(key: string, todayKey: string): string {
+  const [year, month, day] = key.split('-').map(Number)
+  const text = new Date(year, month - 1, day).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+  return key === todayKey ? `Hoje, ${day}` : text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 // ─── Detail Modal ────────────────────────────────────────────────────────────
 function DemandDetailModal({
   demand,
   open,
   onClose,
+  onStatus,
+  onEdit,
+  onDelete,
 }: {
   demand: Demand | null
   open: boolean
   onClose: () => void
+  onStatus: (status: DemandStatus) => void
+  onEdit: () => void
+  onDelete: () => void
 }) {
   const [videoScript, setVideoScript] = useState<VideoScript | null>(null)
   const [arteBrief, setArteBrief] = useState<ArteBrief | null>(null)
@@ -138,6 +166,22 @@ function DemandDetailModal({
         </DialogHeader>
 
         <div className="space-y-4 mt-2">
+          <Segmented
+            label="Etapa"
+            value={demand.status}
+            onChange={onStatus}
+            options={columns.map((column) => ({ value: column.id, label: column.title }))}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" onClick={onEdit}>
+              <Pencil className="h-4 w-4" />
+              Editar
+            </Button>
+            <Button variant="outline" className="text-destructive hover:text-destructive" onClick={onDelete}>
+              <Trash2 className="h-4 w-4" />
+              Excluir
+            </Button>
+          </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Cliente</p>
@@ -151,19 +195,7 @@ function DemandDetailModal({
               <p className="text-xs text-muted-foreground mb-1">Prazo</p>
               <p className={cn('font-medium', overdue && 'text-destructive')}>
                 {demand.deadline
-                  ? (() => {
-                      const raw = demand.deadline
-                      const d = new Date(raw.includes('T') ? raw : raw + 'T00:00:00')
-                      if (isNaN(d.getTime())) return '—'
-                      return d.toLocaleString('pt-BR', {
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour12: false,
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })
-                    })()
+                  ? withTime(parseDay(demand.deadline).toLocaleDateString('pt-BR'), demand.deadline)
                   : '—'}
               </p>
             </div>
@@ -318,21 +350,15 @@ export function DemandsKanban() {
   const [selectedDemand, setSelectedDemand] = useState<Demand | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
 
-  const [filters, setFilter, resetFilters] = usePersistedFilters('demands-filters', {
-    searchQuery: '',
-    clientFilter: 'all',
-    areaFilter: [] as string[],
-    responsibleFilter: 'all',
-    dateFrom: '',
-    dateTo: '',
-    statusFilter: 'all' as 'all' | 'a-fazer' | 'fazendo' | 'feito' | 'atrasado',
-    sortOption: 'none' as 'none' | 'deadline-asc' | 'deadline-desc',
-    groupBy: 'status' as 'status' | 'cliente',
-  })
+  const [filters, setFilter, resetFilters] = usePersistedFilters(DEMAND_FILTERS_KEY, DEMAND_FILTER_DEFAULTS)
 
   const [areaDropdownOpen, setAreaDropdownOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [mobileColumn, setMobileColumn] = useState<string | null>(null)
+  const isMobile = useIsNarrow()
+  const [editingDemand, setEditingDemand] = useState<Demand | null>(null)
+  const [deletingDemand, setDeletingDemand] = useState<Demand | null>(null)
+  const [limits, setLimits] = useState<Record<string, number>>({})
+  const { boardRef, active: activeColumn, goTo, onScroll } = useSnapBoard()
   const [reorganizeModes, setReorganizeModes] = useState<Record<string, boolean>>({})
   const [reorderDraggedId, setReorderDraggedId] = useState<string | null>(null)
   const [reorderDragOverId, setReorderDragOverId] = useState<string | null>(null)
@@ -368,33 +394,37 @@ export function DemandsKanban() {
     }
   }
 
-  const handleStart = (e: React.MouseEvent, demand: Demand) => {
-    e.stopPropagation()
-    if (demand.status !== 'A Fazer') return
-    setDemandItems((prev) =>
-      prev.map((d) => d.id === demand.id ? { ...d, status: 'Em Produção' } : d)
-    )
+  const changeStatus = (demand: Demand, status: DemandStatus, withUndo = true) => {
+    const previous = demand.status
+    if (previous === status) return
+    setDemandItems((prev) => prev.map((d) => (d.id === demand.id ? { ...d, status } : d)))
     startTransition(async () => {
       try {
-        await updateDemandStatus(demand.id, 'Em Produção')
+        await updateDemandStatus(demand.id, status)
+        toast.success(
+          `Foi para ${columns.find((column) => column.id === status)?.title}`,
+          withUndo
+            ? { action: { label: 'Desfazer', onClick: () => changeStatus({ ...demand, status }, previous, false) } }
+            : undefined,
+        )
       } catch {
+        toast.error('Não consegui mudar a etapa. Tente de novo.')
         loadData()
       }
     })
   }
 
-  const handlePublish = (e: React.MouseEvent, demand: Demand) => {
-    e.stopPropagation()
-    if (demand.status === 'Publicado') return
-    setDemandItems((prev) =>
-      prev.map((d) => d.id === demand.id ? { ...d, status: 'Publicado' } : d)
-    )
-    startTransition(async () => {
-      try {
-        await updateDemandStatus(demand.id, 'Publicado')
-      } catch {
-        loadData()
-      }
+  const moveInList = (list: Demand[], index: number, step: -1 | 1) => {
+    const from = list[index]
+    const to = list[index + step]
+    if (!from || !to) return
+    setDemandItems((prev) => {
+      const items = [...prev]
+      const a = items.findIndex((d) => d.id === from.id)
+      const b = items.findIndex((d) => d.id === to.id)
+      if (a === -1 || b === -1) return prev
+      ;[items[a], items[b]] = [items[b], items[a]]
+      return items
     })
   }
 
@@ -419,8 +449,9 @@ export function DemandsKanban() {
       let matchesDate = true
       if (demand.deadline) {
         const demandKey = toLocalDateKey(demand.deadline)
-        if (dateFrom && demandKey < dateFrom) matchesDate = false
-        if (dateTo && demandKey > dateTo) matchesDate = false
+        // Os campos trazem hora; a comparação é só por dia, incluindo o primeiro e o último
+        if (dateFrom && demandKey < dateFrom.slice(0, 10)) matchesDate = false
+        if (dateTo && demandKey > dateTo.slice(0, 10)) matchesDate = false
       } else if (dateFrom || dateTo) {
         matchesDate = false
       }
@@ -473,15 +504,34 @@ export function DemandsKanban() {
       .map(([id, group]) => ({
         id,
         title: group.title,
-        color: 'bg-primary',
         status: undefined as DemandStatus | undefined,
         // Pendentes primeiro, feitos no fim da coluna
         demands: [
-          ...group.demands.filter((d) => d.status !== 'Publicado'),
+          ...group.demands.filter((d) => d.status === 'A Fazer'),
+          ...group.demands.filter((d) => d.status === 'Em Produção'),
+          ...group.demands.filter((d) => !['A Fazer', 'Em Produção', 'Publicado'].includes(d.status)),
           ...group.demands.filter((d) => d.status === 'Publicado'),
         ],
       }))
   }, [sortedDemands, clients, filters.groupBy, filters.clientFilter])
+
+  // Agenda: só o que está em aberto, separado por dia
+  const agendaDays = useMemo(() => {
+    const byDay = new Map<string, Demand[]>()
+    // Sem ordenação escolhida, cada dia segue o horário
+    const list = filters.sortOption === 'none'
+      ? [...sortedDemands].sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''))
+      : sortedDemands
+    for (const demand of list) {
+      if (demand.status === 'Publicado') continue
+      const key = isOverdue(demand.deadline, demand.status)
+        ? 'atrasadas'
+        : (demand.deadline && toLocalDateKey(demand.deadline)) || 'sem-prazo'
+      byDay.set(key, [...(byDay.get(key) || []), demand])
+    }
+    const order = (key: string) => (key === 'atrasadas' ? '0' : key === 'sem-prazo' ? '9999-99-99' : key)
+    return [...byDay.entries()].sort(([a], [b]) => order(a).localeCompare(order(b)))
+  }, [sortedDemands, filters.sortOption])
 
   const activeFilterCount =
     (filters.searchQuery ? 1 : 0) +
@@ -594,6 +644,13 @@ export function DemandsKanban() {
     setReorderDragOverId(null)
   }
 
+  const clearFilters = () => {
+    // Mantém a visualização escolhida ao limpar os filtros
+    const groupBy = filters.groupBy || 'status'
+    resetFilters()
+    setFilter('groupBy', groupBy)
+  }
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -602,294 +659,434 @@ export function DemandsKanban() {
     )
   }
 
+  const filterFields = (
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+      <div className="relative flex-1">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          placeholder="Buscar demanda..."
+          value={filters.searchQuery}
+          onChange={(e) => setFilter('searchQuery', e.target.value)}
+          className="pl-9 bg-secondary border-border"
+        />
+      </div>
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+        <Select value={filters.clientFilter} onValueChange={(v) => setFilter('clientFilter', v)}>
+          <SelectTrigger className="w-full sm:w-36 bg-secondary border-border text-sm">
+            <SelectValue placeholder="Cliente" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos os clientes</SelectItem>
+            {clients.map((c) => (
+              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setAreaDropdownOpen(!areaDropdownOpen)}
+            className="inline-flex items-center justify-between w-full sm:w-32 px-3 h-11 sm:h-9 bg-secondary border border-border rounded-md text-sm hover:bg-secondary/80 transition-colors"
+          >
+            <span className="truncate">
+              {(filters.areaFilter as string[]).length === 0
+                ? 'Áreas'
+                : (filters.areaFilter as string[]).length === 1
+                ? (filters.areaFilter as string[])[0]
+                : `${(filters.areaFilter as string[]).length} áreas`}
+            </span>
+            <ChevronDown className="h-4 w-4 ml-2 shrink-0" />
+          </button>
+          {areaDropdownOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setAreaDropdownOpen(false)} />
+              <div className="absolute left-0 top-full mt-1 w-48 bg-popover border border-border rounded-md shadow-lg z-20 p-1">
+                {AREAS.map((area) => (
+                  <button
+                    key={area}
+                    type="button"
+                    onClick={() => toggleArea(area)}
+                    className="flex items-center gap-2 w-full px-3 py-2 text-sm hover:bg-accent rounded-sm transition-colors"
+                  >
+                    <div className={cn(
+                      'h-4 w-4 border rounded flex items-center justify-center shrink-0',
+                      (filters.areaFilter as string[]).includes(area)
+                        ? 'bg-primary border-primary'
+                        : 'border-input'
+                    )}>
+                      {(filters.areaFilter as string[]).includes(area) && (
+                        <Check className="h-3 w-3 text-primary-foreground" />
+                      )}
+                    </div>
+                    <span>{area}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <Select value={filters.responsibleFilter} onValueChange={(v) => setFilter('responsibleFilter', v)}>
+          <SelectTrigger className="w-full sm:w-36 bg-secondary border-border text-sm">
+            <SelectValue placeholder="Responsável" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Toda a equipe</SelectItem>
+            {users.map((u) => (
+              <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select value={filters.statusFilter as string} onValueChange={(v) => setFilter('statusFilter', v)}>
+          <SelectTrigger className="w-full sm:w-36 bg-secondary border-border text-sm">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos status</SelectItem>
+            <SelectItem value="a-fazer">A Fazer</SelectItem>
+            <SelectItem value="fazendo">Fazendo</SelectItem>
+            <SelectItem value="feito">Feito</SelectItem>
+            <SelectItem value="atrasado">Atrasado</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={filters.sortOption} onValueChange={(v) => setFilter('sortOption', v)}>
+          <SelectTrigger className="w-full sm:w-40 bg-secondary border-border text-sm">
+            <SelectValue placeholder="Ordenar por" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Sem ordenação</SelectItem>
+            <SelectItem value="deadline-asc">Prazo ↑ (mais próximo)</SelectItem>
+            <SelectItem value="deadline-desc">Prazo ↓ (mais distante)</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:gap-1">
+          <label className="w-7 text-xs sm:w-auto text-muted-foreground whitespace-nowrap">De</label>
+          <Input
+            type="datetime-local"
+            value={filters.dateFrom}
+            onChange={(e) => setFilter('dateFrom', e.target.value)}
+            className="w-full sm:w-36 bg-secondary border-border text-xs sm:text-sm"
+          />
+        </div>
+        <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:gap-1">
+          <label className="w-7 text-xs sm:w-auto text-muted-foreground whitespace-nowrap">Até</label>
+          <Input
+            type="datetime-local"
+            value={filters.dateTo}
+            onChange={(e) => setFilter('dateTo', e.target.value)}
+            className="w-full sm:w-36 bg-secondary border-border text-xs sm:text-sm"
+          />
+        </div>
+
+        {activeFilterCount > 0 && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="hidden self-center whitespace-nowrap text-xs text-muted-foreground underline hover:text-foreground sm:block"
+          >
+            Limpar filtros
+          </button>
+        )}
+      </div>
+    </div>
+  )
+
+  const view = filters.groupBy || 'status'
+  const todayKey = toLocalDateKey(new Date().toISOString())
+
+  const renderCard = (demand: Demand) => {
+    const overdue = isOverdue(demand.deadline, demand.status)
+    const done = demand.status === 'Publicado'
+    return (
+      <div
+        key={demand.id}
+        draggable
+        onDragStart={(e) => handleDragStart(e, demand)}
+        onDragEnd={handleDragEnd}
+        onDragOver={(e) => handleCardDragOver(e, demand.id)}
+        className={cn(
+          'overflow-hidden rounded-xl border bg-card transition-all hover:border-primary/50 sm:cursor-grab sm:active:cursor-grabbing',
+          draggedItem?.id === demand.id && 'opacity-50',
+          dragOverId === demand.id && draggedItem?.id !== demand.id && 'border-t-2 border-t-primary'
+        )}
+      >
+        <button type="button" onClick={() => openDetail(demand)} className="block w-full p-3 text-left">
+          <span className={cn('block font-semibold leading-snug', done && 'text-muted-foreground line-through')}>{demand.name}</span>
+          {view !== 'cliente' && (
+            <span className="block truncate text-sm text-muted-foreground">{demand.client_name || 'Sem cliente'}</span>
+          )}
+          {demand.description && (
+            <span className="mt-1 line-clamp-2 text-sm text-muted-foreground">{demand.description}</span>
+          )}
+          <span className="mt-2 flex flex-wrap items-center gap-1.5">
+            <StatusTag>{demand.area}</StatusTag>
+            {done ? (
+              <StatusTag tone="success">Feito</StatusTag>
+            ) : demand.deadline ? (
+              <StatusTag tone={overdue ? 'danger' : toLocalDateKey(demand.deadline) === todayKey ? 'warning' : 'neutral'}>
+                {withTime(
+                  overdue ? `Atrasada, ${formatDeadline(demand.deadline)}` : toLocalDateKey(demand.deadline) === todayKey ? 'Hoje' : formatDeadline(demand.deadline),
+                  demand.deadline,
+                )}
+              </StatusTag>
+            ) : null}
+            <span className="ml-auto max-w-[8rem] truncate text-sm text-muted-foreground">
+              {demand.responsible_name || 'Não atribuído'}
+            </span>
+          </span>
+        </button>
+        <div className="flex divide-x divide-border border-t">
+          {demand.status === 'A Fazer' && (
+            <button type="button" onClick={() => changeStatus(demand, 'Em Produção')} className="h-11 flex-1 text-sm font-semibold hover:bg-secondary sm:h-9">
+              Começar
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => changeStatus(demand, done ? 'A Fazer' : 'Publicado')}
+            className="h-11 flex-1 text-sm font-semibold hover:bg-secondary sm:h-9"
+          >
+            {done ? 'Reabrir' : 'Marcar feito'}
+          </button>
+          <button type="button" aria-label={`Editar ${demand.name}`} onClick={() => setEditingDemand(demand)} className="hidden w-9 items-center justify-center text-muted-foreground hover:bg-secondary hover:text-foreground sm:flex">
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <button type="button" aria-label={`Excluir ${demand.name}`} onClick={() => setDeletingDemand(demand)} className="hidden w-9 items-center justify-center text-destructive hover:bg-destructive/10 sm:flex">
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const renderAgendaRow = (demand: Demand, late: boolean) => (
+    <li key={demand.id} className="flex min-h-16 items-center gap-1 py-2">
+      <button
+        type="button"
+        aria-label={`Marcar "${demand.name}" como feita`}
+        onClick={() => changeStatus(demand, 'Publicado')}
+        className="group -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center"
+      >
+        <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-muted-foreground text-transparent transition-colors group-hover:border-success group-hover:text-success">
+          <Check className="h-3.5 w-3.5" />
+        </span>
+      </button>
+      <button type="button" onClick={() => openDetail(demand)} className="min-w-0 flex-1 text-left">
+        <span className="line-clamp-2 font-semibold leading-snug">{demand.name}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {demand.client_name || 'Sem cliente'}, {demand.responsible_name || 'não atribuída'}
+        </span>
+      </button>
+      {late ? (
+        <StatusTag tone="danger">{withTime(formatDeadline(demand.deadline), demand.deadline)}</StatusTag>
+      ) : (
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          {deadlineTime(demand.deadline) && <span className="text-sm font-semibold">{deadlineTime(demand.deadline)}</span>}
+          {demand.status === 'Em Produção' && <StatusTag tone="warning">Fazendo</StatusTag>}
+        </span>
+      )}
+    </li>
+  )
+
   return (
     <>
       <DemandDetailModal
         demand={selectedDemand}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
+        onStatus={(status) => {
+          setDetailOpen(false)
+          if (selectedDemand) changeStatus(selectedDemand, status)
+        }}
+        onEdit={() => {
+          setDetailOpen(false)
+          setEditingDemand(selectedDemand)
+        }}
+        onDelete={() => {
+          setDetailOpen(false)
+          setDeletingDemand(selectedDemand)
+        }}
       />
 
-      {/* Toggle filtros + nova demanda */}
+      {editingDemand && (
+        <DemandFormDialog
+          key={editingDemand.id}
+          demand={editingDemand}
+          open
+          onOpenChange={(open) => !open && setEditingDemand(null)}
+          onSuccess={() => {
+            setEditingDemand(null)
+            loadData()
+          }}
+        />
+      )}
+
+      <DeleteDialog
+        title="Excluir Demanda"
+        description={`Tem certeza que deseja excluir "${deletingDemand?.name}"? Esta ação não pode ser desfeita.`}
+        open={!!deletingDemand}
+        onOpenChange={(open) => !open && setDeletingDemand(null)}
+        onConfirm={async () => {
+          if (deletingDemand) await deleteDemand(deletingDemand.id)
+        }}
+        onSuccess={loadData}
+      />
+
+      {/* Visão + filtros + nova demanda */}
       <div className="flex items-center gap-2">
+        <Segmented
+          label="Visão"
+          className="flex-1 sm:flex-none"
+          value={view}
+          onChange={(value) => {
+            setFilter('groupBy', value)
+            goTo(0, false)
+          }}
+          options={[
+            { value: 'status', label: 'Status' },
+            { value: 'cliente', label: 'Cliente' },
+            { value: 'agenda', label: 'Agenda' },
+          ]}
+        />
         <button
           type="button"
           onClick={() => setFiltersOpen((v) => !v)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 sm:px-3 h-9 text-sm hover:bg-secondary/80 transition-colors"
-          aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'}
+          className="relative flex h-12 w-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-secondary text-sm font-semibold transition-colors hover:bg-accent sm:h-10 sm:w-auto sm:px-4"
+          aria-expanded={filtersOpen}
+          aria-label={activeFilterCount > 0 ? `Filtros, ${activeFilterCount} ativos` : 'Filtros'}
         >
-          <SlidersHorizontal className="h-4 w-4" />
-          <span className="hidden sm:inline">{filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'}</span>
+          <SlidersHorizontal className="h-5 w-5 sm:h-4 sm:w-4" />
+          <span className="hidden sm:inline">Filtros</span>
           {activeFilterCount > 0 && (
-            <Badge variant="secondary" className="text-xs px-1.5">
+            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 text-xs font-bold text-background sm:static">
               {activeFilterCount}
-            </Badge>
+            </span>
           )}
-          <ChevronDown className={cn('hidden sm:block h-4 w-4 transition-transform', filtersOpen && 'rotate-180')} />
         </button>
-        <div className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary p-1 mr-auto min-w-0 flex-1 sm:flex-none">
-          {([
-            { value: 'status', label: 'Status', long: 'A Fazer / Feito' },
-            { value: 'cliente', label: 'Cliente', long: 'Por cliente' },
-          ] as const).map((option) => {
-            const active = (filters.groupBy || 'status') === option.value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setFilter('groupBy', option.value)}
-                className={cn(
-                  'flex-1 sm:flex-none px-3 h-7 text-xs sm:text-sm rounded transition-colors whitespace-nowrap',
-                  active
-                    ? 'bg-card text-foreground font-medium shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <span className="sm:hidden">{option.label}</span>
-                <span className="hidden sm:inline">{option.long}</span>
-              </button>
-            )
-          })}
+        <div className="ml-auto hidden sm:block">
+          <DemandFormDialog
+            onSuccess={loadData}
+            trigger={
+              <Button className="gap-2">
+                <Plus className="h-4 w-4" />
+                Nova Demanda
+              </Button>
+            }
+          />
         </div>
-        <DemandFormDialog
-          onSuccess={loadData}
-          trigger={
-            <Button className="shrink-0 gap-2 px-3" aria-label="Nova demanda">
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Nova Demanda</span>
-            </Button>
-          }
-        />
+        <div className="sm:hidden">
+          <DemandFormDialog
+            onSuccess={loadData}
+            trigger={
+              <Button size="icon" className="h-12 w-12 rounded-xl" aria-label="Nova demanda">
+                <Plus className="h-5 w-5" />
+              </Button>
+            }
+          />
+        </div>
       </div>
 
-      {/* Filters */}
-      {filtersOpen && (
-      <Card className="bg-card border-border">
-        <CardContent className="p-4">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                placeholder="Buscar demanda..."
-                value={filters.searchQuery}
-                onChange={(e) => setFilter('searchQuery', e.target.value)}
-                className="pl-9 bg-secondary border-border"
-              />
-            </div>
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-              <Select value={filters.clientFilter} onValueChange={(v) => setFilter('clientFilter', v)}>
-                <SelectTrigger className="w-full sm:w-36 bg-secondary border-border text-xs sm:text-sm">
-                  <SelectValue placeholder="Cliente" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  {clients.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setAreaDropdownOpen(!areaDropdownOpen)}
-                  className="inline-flex items-center justify-between w-full sm:w-32 px-3 h-10 bg-secondary border border-border rounded-md text-xs sm:text-sm hover:bg-secondary/80 transition-colors"
-                >
-                  <span className="truncate">
-                    {(filters.areaFilter as string[]).length === 0
-                      ? 'Áreas'
-                      : (filters.areaFilter as string[]).length === 1
-                      ? (filters.areaFilter as string[])[0]
-                      : `${(filters.areaFilter as string[]).length} áreas`}
-                  </span>
-                  <ChevronDown className="h-4 w-4 ml-2 shrink-0" />
-                </button>
-                {areaDropdownOpen && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setAreaDropdownOpen(false)} />
-                    <div className="absolute left-0 top-full mt-1 w-48 bg-popover border border-border rounded-md shadow-lg z-20 p-1">
-                      {AREAS.map((area) => (
-                        <button
-                          key={area}
-                          type="button"
-                          onClick={() => toggleArea(area)}
-                          className="flex items-center gap-2 w-full px-3 py-2 text-sm hover:bg-accent rounded-sm transition-colors"
-                        >
-                          <div className={cn(
-                            'h-4 w-4 border rounded flex items-center justify-center shrink-0',
-                            (filters.areaFilter as string[]).includes(area)
-                              ? 'bg-primary border-primary'
-                              : 'border-input'
-                          )}>
-                            {(filters.areaFilter as string[]).includes(area) && (
-                              <Check className="h-3 w-3 text-primary-foreground" />
-                            )}
-                          </div>
-                          <span>{area}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <Select value={filters.responsibleFilter} onValueChange={(v) => setFilter('responsibleFilter', v)}>
-                <SelectTrigger className="w-full sm:w-36 bg-secondary border-border text-xs sm:text-sm">
-                  <SelectValue placeholder="Responsável" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  {users.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={filters.statusFilter as string} onValueChange={(v) => setFilter('statusFilter', v)}>
-                <SelectTrigger className="w-full sm:w-36 bg-secondary border-border text-xs sm:text-sm">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos status</SelectItem>
-                  <SelectItem value="a-fazer">A Fazer</SelectItem>
-                  <SelectItem value="fazendo">Fazendo</SelectItem>
-                  <SelectItem value="feito">Feito</SelectItem>
-                  <SelectItem value="atrasado">Atrasado</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select value={filters.sortOption} onValueChange={(v) => setFilter('sortOption', v)}>
-                <SelectTrigger className="w-full sm:w-40 bg-secondary border-border text-xs sm:text-sm">
-                  <SelectValue placeholder="Ordenar por" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Sem ordenação</SelectItem>
-                  <SelectItem value="deadline-asc">Prazo ↑ (mais próximo)</SelectItem>
-                  <SelectItem value="deadline-desc">Prazo ↓ (mais distante)</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <div className="flex items-center gap-1">
-                <label className="text-xs text-muted-foreground whitespace-nowrap">De</label>
-                <Input
-                  type="datetime-local"
-                  value={filters.dateFrom}
-                  onChange={(e) => setFilter('dateFrom', e.target.value)}
-                  className="w-full sm:w-36 bg-secondary border-border text-xs sm:text-sm"
-                />
-              </div>
-              <div className="flex items-center gap-1">
-                <label className="text-xs text-muted-foreground whitespace-nowrap">Até</label>
-                <Input
-                  type="datetime-local"
-                  value={filters.dateTo}
-                  onChange={(e) => setFilter('dateTo', e.target.value)}
-                  className="w-full sm:w-36 bg-secondary border-border text-xs sm:text-sm"
-                />
-              </div>
-
-              {(filters.dateFrom || filters.dateTo || filters.clientFilter !== 'all' || (filters.areaFilter as string[]).length > 0 || filters.responsibleFilter !== 'all' || filters.statusFilter !== 'all') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Mantém a visualização escolhida ao limpar os filtros
-                    const groupBy = filters.groupBy || 'status'
-                    resetFilters()
-                    setFilter('groupBy', groupBy)
-                  }}
-                  className="text-xs text-muted-foreground hover:text-foreground underline whitespace-nowrap self-center"
-                >
-                  Limpar filtros
-                </button>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {activeFilterCount > 0 && (
+        <div className="-my-2 flex items-center justify-between gap-3 text-sm text-muted-foreground sm:hidden">
+          <span>{sortedDemands.length} {sortedDemands.length === 1 ? 'demanda' : 'demandas'} com os filtros</span>
+          <button type="button" onClick={clearFilters} className="min-h-11 font-semibold text-foreground">Limpar</button>
+        </div>
       )}
 
-      {/* Celular: abas para alternar entre as colunas */}
-      {(() => {
-        const activeId = boardColumns.some((c) => c.id === mobileColumn) ? mobileColumn : boardColumns[0]?.id
-        return (
-          <div className="sm:hidden -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-            {boardColumns.map((column) => (
-              <button
-                key={column.id}
-                type="button"
-                onClick={() => setMobileColumn(column.id)}
-                className={cn(
-                  'flex shrink-0 items-center gap-2 rounded-full border px-3 h-9 text-sm whitespace-nowrap transition-colors',
-                  column.id === activeId
-                    ? 'border-primary bg-primary/10 text-foreground font-medium'
-                    : 'border-border bg-secondary text-muted-foreground'
-                )}
-              >
-                <span className={cn('h-2.5 w-2.5 rounded-full', column.color)} />
-                {column.title}
-                <span className="text-xs text-muted-foreground">{column.demands.length}</span>
-              </button>
-            ))}
+      {/* Filtros: painel no computador, folha de baixo no celular */}
+      {filtersOpen && <div className="hidden rounded-2xl border bg-card p-4 sm:block">{filterFields}</div>}
+      <Sheet open={filtersOpen && isMobile} onOpenChange={setFiltersOpen}>
+        <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-3xl">
+          <SheetHeader className="pb-0">
+            <SheetTitle className="font-display text-xl">Filtros</SheetTitle>
+            <SheetDescription>
+              {sortedDemands.length} de {demandItems.length} demandas
+            </SheetDescription>
+          </SheetHeader>
+          <div className="px-4">{filterFields}</div>
+          <div className="grid grid-cols-2 gap-2 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+            <Button variant="outline" onClick={clearFilters}>Limpar</Button>
+            <Button onClick={() => setFiltersOpen(false)}>Ver demandas</Button>
           </div>
-        )
-      })()}
+        </SheetContent>
+      </Sheet>
+
+      {view === 'agenda' && (
+        <div className="max-w-3xl space-y-5">
+          {agendaDays.length === 0 && (
+            <p className="py-10 text-center text-sm text-muted-foreground">Nenhuma demanda em aberto com os filtros atuais</p>
+          )}
+          {agendaDays.map(([key, list]) => (
+            <section key={key}>
+              <SectionTitle aside={list.length}>
+                {key === 'atrasadas' ? 'Atrasadas' : key === 'sem-prazo' ? 'Sem prazo' : agendaTitle(key, todayKey)}
+              </SectionTitle>
+              <ul className="divide-y divide-border">{list.map((demand) => renderAgendaRow(demand, key === 'atrasadas'))}</ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {view !== 'agenda' && (
+        <BoardChips
+          items={boardColumns.map((column) => ({
+            id: column.id,
+            label: column.title,
+            count: view === 'cliente' ? column.demands.filter((d) => d.status !== 'Publicado').length : column.demands.length,
+          }))}
+          active={activeColumn}
+          onSelect={goTo}
+        />
+      )}
 
       {/* Kanban board */}
-      <div className="flex gap-4 overflow-x-auto pb-4 items-start">
+      {view !== 'agenda' && (
+      <div ref={boardRef} onScroll={onScroll} className={BOARD_CLASS}>
         {boardColumns.map((column) => {
           const columnDemands = column.demands
           const columnStatus = column.status
           const overdueCount = columnDemands.filter(d => isOverdue(d.deadline, d.status)).length
           const isReorganizing = !!reorganizeModes[column.id]
+          const limit = limits[column.id] || PAGE_SIZE
+          const visible = columnDemands.slice(0, limit)
 
           return (
-            <div
-              key={column.id}
-              className={cn(
-                'flex-shrink-0 w-full sm:w-72',
-                column.id !== (boardColumns.some((c) => c.id === mobileColumn) ? mobileColumn : boardColumns[0]?.id) && 'hidden sm:block'
-              )}
-            >
-              <div className="flex items-center gap-2 mb-3 px-1">
-                <div className={cn('h-3 w-3 rounded-full', column.color)} />
-                <h3 className="font-semibold text-sm truncate" title={column.title}>{column.title}</h3>
-                <Badge variant="secondary" className="text-xs">
-                  {columnDemands.length}
-                </Badge>
+            <section key={column.id} className={COLUMN_CLASS}>
+              <div className="mb-2 flex min-h-9 items-center gap-2 px-1">
+                <h2 className="truncate text-[15px] font-bold" title={column.title}>{column.title}</h2>
+                <span className="text-[15px] text-muted-foreground">{columnDemands.length}</span>
                 {overdueCount > 0 && column.id !== 'Publicado' && (
-                  <Badge variant="destructive" className="text-xs flex items-center gap-1 px-1.5">
-                    <AlertTriangle className="h-3 w-3" />
-                    {overdueCount}
-                  </Badge>
+                  <StatusTag tone="danger">{overdueCount} {overdueCount === 1 ? 'atrasada' : 'atrasadas'}</StatusTag>
                 )}
                 <button
                   type="button"
                   onClick={() => toggleReorganize(column.id)}
+                  aria-label={isReorganizing ? `Concluir ordem de ${column.title}` : `Reordenar ${column.title}`}
                   title={isReorganizing ? 'Sair do modo reorganizar' : 'Reorganizar cards'}
                   className={cn(
-                    'ml-auto flex items-center gap-1 text-xs px-2 py-1 rounded transition-colors',
+                    'ml-auto flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors',
                     isReorganizing
                       ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                   )}
                 >
-                  <ArrowUpDown className="h-3 w-3" />
-                  {isReorganizing ? 'Concluir' : 'Ordenar'}
+                  <ArrowUpDown className="h-4 w-4" />
+                  {isReorganizing && 'Concluir'}
                 </button>
               </div>
 
               <div
-                className="space-y-2 min-h-[160px] rounded-lg bg-secondary/30 p-2"
+                className="min-h-[120px] space-y-2"
                 onDragOver={isReorganizing || !columnStatus ? undefined : handleDragOver}
                 onDrop={isReorganizing || !columnStatus ? undefined : (e) => handleDrop(e, columnStatus)}
               >
-                {columnDemands.map((demand) => {
-                  const overdue = isOverdue(demand.deadline, demand.status)
-                  const isPublished = demand.status === 'Publicado'
-                  const isVideo = demand.area === 'Vídeo'
-                  const isArte = demand.area === 'Arte'
-
+                {visible.map((demand, index) => {
+                  const startsGroup = view === 'cliente' && !isReorganizing && demand.status !== visible[index - 1]?.status
                   if (isReorganizing) {
                     return (
                       <div
@@ -900,169 +1097,62 @@ export function DemandsKanban() {
                         onDragOver={(e) => handleReorderDragOver(e, demand.id)}
                         onDrop={(e) => handleReorderDrop(e, demand.id)}
                         className={cn(
-                          'flex items-center gap-2 bg-card border border-border rounded-md px-3 py-2 cursor-grab active:cursor-grabbing select-none transition-all',
+                          'flex items-center gap-1 rounded-xl border bg-card py-1 pl-3 pr-1 select-none transition-all sm:cursor-grab sm:active:cursor-grabbing',
                           reorderDraggedId === demand.id && 'opacity-40',
                           reorderDragOverId === demand.id && reorderDraggedId !== demand.id && 'border-t-2 border-t-primary'
                         )}
                       >
-                        <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{demand.name}</p>
-                          <p className="text-xs text-muted-foreground truncate">{demand.client_name}</p>
+                        <GripVertical className="hidden h-4 w-4 shrink-0 text-muted-foreground sm:block" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">{demand.name}</p>
+                          <p className="truncate text-xs text-muted-foreground">{demand.client_name}</p>
                         </div>
-                        {overdue && <AlertTriangle className="h-3 w-3 text-destructive shrink-0" />}
-                        {isVideo && <Film className="h-3 w-3 text-chart-2 shrink-0" />}
-                        {isArte && <Palette className="h-3 w-3 text-chart-3 shrink-0" />}
+                        <button type="button" disabled={index === 0} aria-label={`Subir ${demand.name}`} onClick={() => moveInList(columnDemands, index, -1)} className="flex h-11 w-10 items-center justify-center disabled:opacity-30">
+                          <ArrowUp className="h-4 w-4" />
+                        </button>
+                        <button type="button" disabled={index === columnDemands.length - 1} aria-label={`Descer ${demand.name}`} onClick={() => moveInList(columnDemands, index, 1)} className="flex h-11 w-10 items-center justify-center disabled:opacity-30">
+                          <ArrowDown className="h-4 w-4" />
+                        </button>
                       </div>
                     )
                   }
 
                   return (
-                    <Card
-                      key={demand.id}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, demand)}
-                      onDragEnd={handleDragEnd}
-                      onDragOver={(e) => handleCardDragOver(e, demand.id)}
-                      className={cn(
-                        'bg-card border-border cursor-grab active:cursor-grabbing transition-all hover:border-primary/50',
-                        overdue && 'border-destructive/50',
-                        draggedItem?.id === demand.id && 'opacity-50',
-                        dragOverId === demand.id && draggedItem?.id !== demand.id && 'border-t-2 border-t-primary'
+                    <React.Fragment key={demand.id}>
+                      {startsGroup && (
+                        <h3 className="px-1 pt-1 text-sm font-semibold text-muted-foreground">
+                          {columns.find((c) => c.id === demand.status)?.title || demand.status}{' '}
+                          ({columnDemands.filter((d) => d.status === demand.status).length})
+                        </h3>
                       )}
-                    >
-                      <CardContent className="p-3">
-                        <div className="flex items-start gap-2">
-                          <GripVertical className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                          <div className="flex-1 min-w-0">
-
-                            {overdue && (
-                              <div className="flex items-center gap-1 mb-2 text-xs text-destructive font-medium">
-                                <AlertTriangle className="h-3 w-3" />
-                                Atrasado
-                              </div>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => openDetail(demand)}
-                              className="text-left w-full group"
-                            >
-                              <div className="flex items-center gap-1.5">
-                                {isVideo && <Film className="h-3 w-3 text-chart-2 shrink-0" />}
-                                {isArte && <Palette className="h-3 w-3 text-chart-3 shrink-0" />}
-                                <p className="font-medium text-sm leading-tight group-hover:text-primary transition-colors">
-                                  {demand.name}
-                                </p>
-                              </div>
-                              <p className="text-xs text-muted-foreground mt-0.5">{demand.client_name}</p>
-                            </button>
-
-                            {demand.description && (
-                              <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                                {demand.description}
-                              </p>
-                            )}
-
-                            <div className="flex flex-wrap gap-1.5 mt-2">
-                              <Badge variant="outline" className={cn('text-xs', areaColors[demand.area])}>
-                                {demand.area}
-                              </Badge>
-                            </div>
-
-                            <div className="flex items-center justify-between mt-3 pt-3 border-t border-border">
-                              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                <User className="h-3 w-3" />
-                                <span className="truncate max-w-[80px]">{demand.responsible_name || 'Não atribuído'}</span>
-                              </div>
-                              {demand.deadline && (
-                                <div className={cn(
-                                  'flex items-center gap-1.5 text-xs',
-                                  overdue ? 'text-destructive font-medium' : 'text-muted-foreground'
-                                )}>
-                                  <Calendar className="h-3 w-3" />
-                                  <span>{formatDeadline(demand.deadline)}</span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1 mt-2 pt-2 border-t border-border">
-                              <button
-                                type="button"
-                                onClick={(e) => handlePublish(e, demand)}
-                                title={isPublished ? 'Publicado' : 'Marcar como publicado'}
-                                className={cn(
-                                  'flex items-center gap-1.5 text-xs px-2 py-1 rounded transition-colors',
-                                  isPublished
-                                    ? 'text-success bg-success/10 cursor-default'
-                                    : 'text-muted-foreground hover:text-success hover:bg-success/10'
-                                )}
-                              >
-                                <div className={cn(
-                                  'h-4 w-4 border-2 rounded flex items-center justify-center shrink-0',
-                                  isPublished ? 'bg-success border-success' : 'border-muted-foreground'
-                                )}>
-                                  {isPublished && <Check className="h-3 w-3 text-white" />}
-                                </div>
-                                {isPublished ? 'Feito' : 'Marcar como feito'}
-                              </button>
-
-                              {demand.status === 'A Fazer' && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleStart(e, demand)}
-                                  title="Mover para Fazendo"
-                                  className="flex items-center gap-1 text-xs px-2 py-1 rounded text-muted-foreground hover:text-warning hover:bg-warning/10 transition-colors"
-                                >
-                                  <Play className="h-3 w-3" />
-                                  Começar
-                                </button>
-                              )}
-
-                              <DemandFormDialog
-                                demand={demand}
-                                onSuccess={loadData}
-                                trigger={
-                                  <button type="button" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground p-1 rounded hover:bg-secondary ml-auto">
-                                    <Pencil className="h-3 w-3" />
-                                  </button>
-                                }
-                              />
-                              <DeleteDialog
-                                title="Excluir Demanda"
-                                description={`Tem certeza que deseja excluir "${demand.name}"? Esta ação não pode ser desfeita.`}
-                                onConfirm={() => deleteDemand(demand.id)}
-                                onSuccess={loadData}
-                                trigger={
-                                  <button type="button" className="flex items-center gap-1 text-xs text-destructive hover:text-destructive p-1 rounded hover:bg-destructive/10">
-                                    <Trash2 className="h-3 w-3" />
-                                  </button>
-                                }
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                      {renderCard(demand)}
+                    </React.Fragment>
                   )
                 })}
 
+                {columnDemands.length > limit && (
+                  <button
+                    type="button"
+                    onClick={() => setLimits((prev) => ({ ...prev, [column.id]: limit + PAGE_SIZE }))}
+                    className="h-11 w-full rounded-xl border text-sm font-semibold hover:bg-secondary"
+                  >
+                    Ver mais ({columnDemands.length - limit})
+                  </button>
+                )}
+
                 {columnDemands.length === 0 && (
-                  <div className="flex items-center justify-center h-32 text-sm text-muted-foreground">
-                    Nenhuma demanda
-                  </div>
+                  <p className="px-1 py-8 text-center text-sm text-muted-foreground">Nenhuma demanda</p>
                 )}
               </div>
-            </div>
+            </section>
           )
         })}
 
         {boardColumns.length === 0 && (
-          <div className="flex items-center justify-center w-full h-32 text-sm text-muted-foreground">
-            Nenhuma demanda com os filtros atuais
-          </div>
+          <p className="w-full py-10 text-center text-sm text-muted-foreground">Nenhuma demanda com os filtros atuais</p>
         )}
       </div>
+      )}
     </>
   )
 }

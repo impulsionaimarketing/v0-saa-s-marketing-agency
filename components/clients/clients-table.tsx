@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition, useRef } from 'react'
 import Link from 'next/link'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,9 +26,16 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { Search, Eye, Loader2, Pencil, Trash2, Columns3, Check, X } from 'lucide-react'
+import { Search, Eye, Loader2, Pencil, Trash2, Columns3, Check, MoreHorizontal, X } from 'lucide-react'
 import { getClients, updateClient, deleteClient, type Client } from '@/lib/data/clients'
 import { ClientFormDialog } from './client-form-dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { FilterPill, PillRow, Segmented, StatusTag } from '@/components/shared/screen-kit'
 import { DeleteDialog } from '@/components/shared/delete-dialog'
 import { cn } from '@/lib/utils'
 
@@ -372,6 +379,8 @@ function InlineCell({ col, client, onSave }: InlineCellProps) {
   )
 }
 
+const MONTH_LABEL: Record<string, string> = { green: 'bom', yellow: 'atenção', red: 'ruim' }
+
 // ─── Main component ───────────────────────────────────────────────────────────
 export function ClientsTable() {
   const [clients, setClients] = useState<Client[]>([])
@@ -379,6 +388,9 @@ export function ClientsTable() {
   const [statusFilter, setStatusFilter] = useState<string>('Ativo')
   const [isPending, startTransition] = useTransition()
   const [isLoading, setIsLoading] = useState(true)
+  const [mobileView, setMobileView] = useState<'list' | 'table'>('list')
+  const [editingClient, setEditingClient] = useState<Client | null>(null)
+  const [deletingClient, setDeletingClient] = useState<Client | null>(null)
 
   // Visible columns — persisted to localStorage
   const [visibleCols, setVisibleCols] = useState<Set<ColKey>>(() => {
@@ -454,9 +466,7 @@ export function ClientsTable() {
   return (
     <>
       {/* Filters */}
-      <Card className="bg-card border-border">
-        <CardContent className="p-3 sm:p-4">
-          <div className="flex flex-col gap-2 sm:gap-4 md:flex-row md:items-center">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -467,22 +477,33 @@ export function ClientsTable() {
                 className="pl-9 bg-secondary border-border text-sm"
               />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-auto md:w-48 bg-secondary border-border">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os status</SelectItem>
-                <SelectItem value="Ativo">Ativo</SelectItem>
-                <SelectItem value="Pausado">Pausado</SelectItem>
-                <SelectItem value="Perdido">Perdido</SelectItem>
-              </SelectContent>
-            </Select>
+            <PillRow>
+            <FilterPill
+              label="Status"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { value: 'all', label: 'Todos os status' },
+                { value: 'Ativo', label: 'Ativo' },
+                { value: 'Pausado', label: 'Pausado' },
+                { value: 'Perdido', label: 'Perdido' },
+              ]}
+            />
+            <Segmented
+              label="Visão"
+              className="shrink-0 sm:hidden"
+              value={mobileView}
+              onChange={setMobileView}
+              options={[
+                { value: 'list', label: 'Lista' },
+                { value: 'table', label: 'Tabela' },
+              ]}
+            />
 
             {/* Column picker */}
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-2 bg-secondary border-border shrink-0">
+                <Button variant="secondary" className={cn('shrink-0 gap-2 rounded-xl px-3', mobileView === 'list' && 'hidden sm:inline-flex')}>
                   <Columns3 className="h-4 w-4" />
                   Colunas ({visibleCols.size})
                 </Button>
@@ -509,26 +530,70 @@ export function ClientsTable() {
                 </div>
               </PopoverContent>
             </Popover>
+            </PillRow>
           </div>
-        </CardContent>
-      </Card>
 
       {/* Table */}
-      <Card className="bg-card border-border">
-        <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-3 sm:p-6">
-          <CardTitle className="text-lg flex items-center gap-2">
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-4">
+          <h2 className="flex items-center gap-2 text-base font-bold">
             Clientes ({clients.length})
             {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-          </CardTitle>
+          </h2>
           <ClientFormDialog onSuccess={loadClients} />
-        </CardHeader>
-        <CardContent className="p-0">
+        </div>
           {clients.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               Nenhum cliente encontrado
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* Celular: toque no cliente para abrir a ficha */}
+            <ul className={cn('divide-y divide-border sm:hidden', mobileView === 'table' && 'hidden')}>
+              {clients.map((client) => (
+                <li key={client.id} className="flex min-h-16 items-center gap-2 py-2">
+                  <Link href={`/clientes/${encodeURIComponent(client.name)}`} className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate font-semibold">{client.name}</span>
+                      <span
+                        aria-label={`Mês: ${MONTH_LABEL[client.month_status] || 'sem avaliação'}`}
+                        className={cn(
+                          'h-2.5 w-2.5 shrink-0 rounded-full',
+                          client.month_status === 'green' && 'bg-success',
+                          client.month_status === 'yellow' && 'bg-warning',
+                          client.month_status === 'red' && 'bg-destructive',
+                        )}
+                      />
+                    </span>
+                    <span className="block truncate text-sm text-muted-foreground">
+                      R$ {Number(client.monthly_value || 0).toLocaleString('pt-BR')}, {(client.payment_frequency || 'Mensal').toLowerCase()}
+                    </span>
+                  </Link>
+                  <StatusTag tone={client.contract_status === 'Ativo' ? 'success' : client.contract_status === 'Pausado' ? 'warning' : 'neutral'}>
+                    {client.contract_status}
+                  </StatusTag>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="-mr-2 shrink-0" aria-label={`Opções de ${client.name}`}>
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setEditingClient(client)}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Editar
+                      </DropdownMenuItem>
+                      <DropdownMenuItem className="text-destructive" onClick={() => setDeletingClient(client)}>
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        Excluir
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </li>
+              ))}
+            </ul>
+
+            <div className={cn('overflow-x-auto rounded-2xl border bg-card', mobileView === 'list' && 'hidden sm:block')}>
               <Table>
                 <TableHeader>
                   <TableRow className="border-border hover:bg-transparent">
@@ -558,7 +623,7 @@ export function ClientsTable() {
                         </TableCell>
                       ))}
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1 opacity-0 group-hover/row:opacity-100 transition-opacity">
+                        <div className="flex items-center justify-end gap-1 transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/row:opacity-100">
                           <Link href={`/clientes/${encodeURIComponent(client.name)}`}>
                             <Button variant="ghost" size="sm">
                               <Eye className="h-4 w-4" />
@@ -591,9 +656,29 @@ export function ClientsTable() {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
-        </CardContent>
-      </Card>
+      </div>
+
+      <ClientFormDialog
+        client={editingClient}
+        open={!!editingClient}
+        onOpenChange={(open) => !open && setEditingClient(null)}
+        onSuccess={() => {
+          setEditingClient(null)
+          loadClients()
+        }}
+      />
+      <DeleteDialog
+        title="Excluir Cliente"
+        description={`Tem certeza que deseja excluir "${deletingClient?.name}"? Esta ação não pode ser desfeita.`}
+        open={!!deletingClient}
+        onOpenChange={(open) => !open && setDeletingClient(null)}
+        onConfirm={async () => {
+          if (deletingClient) await deleteClient(deletingClient.id)
+        }}
+        onSuccess={loadClients}
+      />
     </>
   )
 }

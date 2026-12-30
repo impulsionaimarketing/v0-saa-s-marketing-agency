@@ -20,11 +20,11 @@ export default async function CRMPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="crm" moduleDisplayName="CRM">
         <AppShell>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Page header */}
             <div>
               <h1 className="text-2xl font-bold">CRM</h1>
-              <p className="text-muted-foreground text-sm sm:text-base">
+              <p className="hidden text-muted-foreground sm:block">
                 Gerencie seus leads e acompanhe o funil de vendas
               </p>
             </div>

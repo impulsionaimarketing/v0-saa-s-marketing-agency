@@ -38,6 +38,7 @@ import { getInstagramOverview, type InstagramOverview } from '@/lib/data/instagr
 import { Calendar } from '@/components/ui/calendar'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { Segmented } from '@/components/shared/screen-kit'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
@@ -421,7 +422,7 @@ export default function TrafegoPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="campanhas" moduleDisplayName="Campanhas">
         <AppShell>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Page header */}
             <div className="flex flex-col gap-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -458,30 +459,20 @@ export default function TrafegoPage() {
               )}
 
               {/* Plataforma */}
-              <div className="inline-flex items-center gap-1 self-start rounded-md border border-border bg-secondary p-1">
-                {([
+              <Segmented
+                label="Plataforma"
+                className="sm:self-start"
+                value={platform}
+                onChange={setPlatform}
+                options={[
                   { value: 'all', label: 'Todas' },
                   { value: 'meta', label: 'Meta' },
                   { value: 'google', label: 'Google' },
-                ] as const).map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setPlatform(option.value)}
-                    className={cn(
-                      'px-4 h-8 text-sm rounded transition-colors',
-                      platform === option.value
-                        ? 'bg-card text-foreground font-medium shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+                ]}
+              />
 
               {/* Período */}
-              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+              <div className="scrollbar-hide -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0">
                 {([
                   { value: 'hoje', label: 'Hoje' },
                   { value: '7d', label: '7 dias' },
@@ -494,10 +485,10 @@ export default function TrafegoPage() {
                     type="button"
                     onClick={() => applyPreset(option.value)}
                     className={cn(
-                      'shrink-0 rounded-full border px-4 h-9 text-sm whitespace-nowrap transition-colors',
+                      'h-11 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition-colors sm:h-9',
                       preset === option.value
-                        ? 'border-primary bg-primary/10 font-medium text-foreground'
-                        : 'border-border bg-secondary text-muted-foreground'
+                        ? 'border-foreground bg-foreground text-background'
+                        : 'border-border text-muted-foreground hover:text-foreground'
                     )}
                   >
                     {option.label}

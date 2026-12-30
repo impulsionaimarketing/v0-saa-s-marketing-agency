@@ -1,8 +1,7 @@
 'use client'
 
 import { ResponsibleBadge } from './responsible-select'
-import React, { useState, useMemo, useTransition } from 'react'
-import { Card, CardContent } from '@/components/ui/card'
+import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -24,7 +23,6 @@ import {
   Loader2,
   Pencil,
   Trash2,
-  GripVertical,
   Plus,
   Phone,
   Mail,
@@ -32,6 +30,9 @@ import {
   MoreVertical,
   ExternalLink,
   Calendar,
+  Check,
+  ChevronRight,
+  MessageCircle,
 } from 'lucide-react'
 import {
   getCRMCards,
@@ -50,12 +51,12 @@ import {
   formatCurrencyBRL,
 } from '@/lib/data/crm-config'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+  BOARD_CLASS,
+  BoardChips,
+  COLUMN_CLASS,
+  FilterPill,
+  useSnapBoard,
+} from '@/components/shared/screen-kit'
 import { CRMLeadFormDialog, CRMLeadFormDialogControlled } from './crm-lead-form-dialog'
 import { DeleteDialog } from '@/components/shared/delete-dialog'
 import { cn } from '@/lib/utils'
@@ -69,14 +70,33 @@ function LeadDetailModal({
   onClose,
   onEdit,
   onDelete,
+  onMove,
 }: {
   lead: CRMCard | null
   open: boolean
   onClose: () => void
   onEdit: () => void
   onDelete: () => void
+  onMove: (status: CRMStatus) => void
 }) {
+  // Fechar contrato cria um cliente de verdade, então pede um segundo toque
+  const [confirmingContract, setConfirmingContract] = useState(false)
+
+  useEffect(() => {
+    if (!open) setConfirmingContract(false)
+  }, [open])
+
   if (!lead) return null
+
+  const digits = lead.phone?.replace(/\D/g, '')
+  const canMoveTo = (status: CRMStatus) => lead.entity === 'lead' || !!CRM_TO_CONTRACT_STATUS[status]
+  const pick = (status: CRMStatus) => {
+    if (lead.entity === 'lead' && status === 'contrato_ativo' && !confirmingContract) {
+      setConfirmingContract(true)
+      return
+    }
+    onMove(status)
+  }
 
   const statusConfig = CRM_STATUS_CONFIG[lead.status]
   const isClient = lead.entity === 'client'
@@ -85,7 +105,7 @@ function LeadDetailModal({
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-3 pr-6">
             <div className="flex-1 min-w-0">
               <DialogTitle className="text-left leading-tight">{lead.name}</DialogTitle>
               <div className="flex flex-wrap items-center gap-2 mt-2">
@@ -100,11 +120,11 @@ function LeadDetailModal({
               </div>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={onEdit}>
+              <Button variant="outline" size="icon" aria-label="Editar" onClick={onEdit}>
                 <Pencil className="h-4 w-4" />
               </Button>
               {!isClient && (
-                <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}>
+                <Button variant="outline" size="icon" aria-label="Excluir" className="text-destructive hover:text-destructive" onClick={onDelete}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}
@@ -113,6 +133,56 @@ function LeadDetailModal({
         </DialogHeader>
 
         <div className="space-y-4 mt-2">
+          {digits && (
+            <div className="grid grid-cols-2 gap-2">
+              <Button asChild>
+                <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp
+                </a>
+              </Button>
+              <Button asChild variant="outline">
+                <a href={`tel:+${digits}`}>
+                  <Phone className="h-4 w-4" />
+                  Ligar
+                </a>
+              </Button>
+            </div>
+          )}
+
+          <div>
+            <p className="mb-1 text-sm font-bold">Mover para</p>
+            <div className="divide-y divide-border">
+              {CRM_COLUMNS.filter((column) => canMoveTo(column.id)).map((column) => {
+                const current = column.id === lead.status
+                const confirming = confirmingContract && column.id === 'contrato_ativo'
+                return (
+                  <button
+                    key={column.id}
+                    type="button"
+                    disabled={current}
+                    onClick={() => pick(column.id)}
+                    className="flex min-h-12 w-full items-center gap-3 py-2 text-left text-sm font-medium enabled:hover:text-brand disabled:text-muted-foreground"
+                  >
+                    <span className="flex-1">
+                      {column.title}
+                      {confirming && (
+                        <span className="block text-xs font-normal text-warning">
+                          Isso cria o cliente na aba Clientes. Toque de novo para confirmar.
+                        </span>
+                      )}
+                    </span>
+                    {current ? (
+                      <span className="flex items-center gap-1 text-xs"><Check className="h-4 w-4" />Etapa atual</span>
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
           {/* Contact Info */}
           <div className="grid grid-cols-2 gap-3 text-sm">
             {lead.company && (
@@ -259,120 +329,97 @@ function LeadCard({
   onDelete: () => void
 }) {
   const isClient = lead.entity === 'client'
+  const digits = lead.phone?.replace(/\D/g, '')
   return (
-    <Card
+    <div
       draggable
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragOver={onDragOver}
-      onClick={onClick}
       className={cn(
-        'cursor-pointer hover:border-primary/50 transition-all',
+        'rounded-xl border bg-card p-3 transition-all hover:border-primary/50 sm:cursor-grab',
         isDragging && 'opacity-50 rotate-2 scale-105',
         isDragOver && 'border-primary border-2'
       )}
     >
-      <CardContent className="p-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <GripVertical className="h-4 w-4 text-muted-foreground shrink-0 cursor-grab" />
-            <div className="min-w-0 flex-1">
-              <p className="font-medium text-sm truncate">{lead.name}</p>
-              {lead.company && !isClient && (
-                <p className="text-xs text-muted-foreground truncate flex items-center gap-1 mt-0.5">
-                  <Building2 className="h-3 w-3" />
-                  {lead.company}
-                </p>
-              )}
-              {!isClient && <ResponsibleBadge name={lead.responsible_name} className="mt-1" />}
-            </div>
-          </div>
-          {(
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit(); }}>
-                  <Pencil className="h-4 w-4 mr-2" />
-                  Editar
-                </DropdownMenuItem>
-                {!isClient && (
-                  <DropdownMenuItem
-                    onClick={(e) => { e.stopPropagation(); onDelete(); }}
-                    className="text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Excluir
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+      <div className="flex items-start gap-1">
+        <button type="button" onClick={onClick} className="min-h-11 min-w-0 flex-1 text-left">
+          <span className="block font-semibold leading-snug">{lead.name}</span>
+          {lead.company && !isClient && (
+            <span className="block truncate text-sm text-muted-foreground">{lead.company}</span>
           )}
-        </div>
+          {!isClient && <ResponsibleBadge name={lead.responsible_name} className="mt-1" />}
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="-mr-2 -mt-2 shrink-0" aria-label={`Opções de ${lead.name}`}>
+              <MoreVertical className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={onEdit}>
+              <Pencil className="h-4 w-4 mr-2" />
+              Editar
+            </DropdownMenuItem>
+            {!isClient && (
+              <DropdownMenuItem onClick={onDelete} className="text-destructive">
+                <Trash2 className="h-4 w-4 mr-2" />
+                Excluir
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 mt-2">
-          {lead.phone && (
+      {((lead.recurringValue || 0) > 0 || (lead.specificValue || 0) > 0) && (
+        <p className="mt-1 text-sm font-semibold">
+          {(lead.recurringValue || 0) > 0 && <span className="block">{formatCurrencyBRL(lead.recurringValue || 0)}/mês</span>}
+          {(lead.specificValue || 0) > 0 && <span className="block">{formatCurrencyBRL(lead.specificValue || 0)} pontual</span>}
+        </p>
+      )}
+
+      {lead.services && lead.services.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {lead.services.map((service) => {
+            const svc = lead.clientServices?.find((s) => s.name === service)
+            const kind = svc?.kind
+            const svcValue = svc?.value ?? 0
+            return (
+              <span key={service} className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                {service}
+                {svcValue ? ` · ${formatCurrencyBRL(svcValue)}${kind === 'recorrente' ? '/mês' : ''}` : kind === 'especifico' ? ' · pontual' : ''}
+              </span>
+            )
+          })}
+        </div>
+      )}
+
+      {(digits || lead.email || lead.source) && (
+        <div className="-mb-1 mt-2 flex min-h-9 items-center gap-1 border-t pt-1">
+          {digits && (
             <a
-              href={`https://wa.me/${lead.phone.replace(/\D/g, '')}`}
+              href={`https://wa.me/${digits}`}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
+              aria-label={`WhatsApp de ${lead.name}`}
+              className="-ml-2 flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground"
             >
-              <Phone className="h-3 w-3" />
+              <MessageCircle className="h-4 w-4" />
             </a>
           )}
           {lead.email && (
             <a
               href={`mailto:${lead.email}`}
-              onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
+              aria-label={`E-mail de ${lead.name}`}
+              className="flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground"
             >
-              <Mail className="h-3 w-3" />
+              <Mail className="h-4 w-4" />
             </a>
           )}
-          {lead.source && (
-            <span className="text-xs text-muted-foreground bg-secondary px-1.5 py-0.5 rounded">
-              {lead.source}
-            </span>
-          )}
+          {lead.source && <span className="ml-auto truncate text-xs text-muted-foreground">{lead.source}</span>}
         </div>
-
-        {((lead.recurringValue || 0) > 0 || (lead.specificValue || 0) > 0) && (
-          <div className="mt-2 space-y-0.5 text-sm font-semibold text-primary">
-            {(lead.recurringValue || 0) > 0 && <p>↻ {formatCurrencyBRL(lead.recurringValue || 0)}/mês</p>}
-            {(lead.specificValue || 0) > 0 && <p>{formatCurrencyBRL(lead.specificValue || 0)} pontual</p>}
-          </div>
-        )}
-
-        {lead.services && lead.services.length > 0 && (
-          <div className="flex flex-wrap gap-1 mt-2">
-            {lead.services.map((service) => {
-              const svc = lead.clientServices?.find((s) => s.name === service)
-              const kind = svc?.kind
-              const svcValue = svc?.value ?? 0
-              return (
-                <span
-                  key={service}
-                  className={cn(
-                    'text-[10px] border px-1.5 py-0.5 rounded',
-                    kind === 'especifico'
-                      ? 'bg-chart-4/10 text-chart-4 border-chart-4/30'
-                      : 'bg-primary/10 text-primary border-primary/30',
-                  )}
-                >
-                  {kind === 'recorrente' ? '↻ ' : ''}{service}
-                  {svcValue ? ` · ${formatCurrencyBRL(svcValue)}${kind === 'recorrente' ? '/mês' : ''}` : kind === 'especifico' ? ' · pontual' : ''}
-                </span>
-              )
-            })}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      )}
+    </div>
   )
 }
 
@@ -384,7 +431,7 @@ interface CRMKanbanProps {
 export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
   const [leads, setLeads] = useState<CRMCard[]>(Array.isArray(initialCards) ? initialCards : [])
   const [isLoading, setIsLoading] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [, startTransition] = useTransition()
   const [searchQuery, setSearchQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [serviceFilter, setServiceFilter] = useState<string>('all')
@@ -466,44 +513,44 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
     if (draggedItem?.id !== targetId) setDragOverId(targetId)
   }
 
-  const handleDrop = (e: React.DragEvent, newStatus: CRMStatus) => {
-    e.preventDefault()
-    if (!draggedItem) return
-
-    const card = draggedItem
+  const moveCard = (card: CRMCard, newStatus: CRMStatus, withUndo = true) => {
     const oldStatus = card.status
+    if (oldStatus === newStatus) return
 
     // Clientes só podem ser movidos entre as colunas de contrato
     if (card.entity === 'client' && !CRM_TO_CONTRACT_STATUS[newStatus]) {
-      toast.error('Clientes só podem ser movidos entre Contrato Ativo, Pausado e Perdido.')
-      setDraggedItem(null)
-      setDragOverId(null)
+      toast.error('Clientes só podem ser movidos entre Contrato Ativo, Pausado e Cancelado.')
       return
     }
 
     // Optimistic update
-    setLeads((prev) =>
-      prev.map((lead) =>
-        lead.id === card.id ? { ...lead, status: newStatus } : lead
-      )
-    )
+    setLeads((prev) => prev.map((lead) => (lead.id === card.id ? { ...lead, status: newStatus } : lead)))
 
-    // Persist if status changed
-    if (oldStatus !== newStatus) {
-      startTransition(async () => {
-        try {
-          await updateCRMCardStatus(card.id, card.entity, newStatus)
-          if (card.entity === 'lead' && newStatus === 'contrato_ativo') {
-            toast.success('Contrato fechado: o cliente foi criado e já aparece na aba Clientes.')
-            loadLeads()
-          }
-        } catch {
-          // Rollback on error
+    startTransition(async () => {
+      try {
+        await updateCRMCardStatus(card.id, card.entity, newStatus)
+        if (card.entity === 'lead' && newStatus === 'contrato_ativo') {
+          toast.success('Contrato fechado: o cliente foi criado e já aparece na aba Clientes.')
           loadLeads()
+          return
         }
-      })
-    }
+        toast.success(
+          `${card.name} foi para ${CRM_STATUS_CONFIG[newStatus].label}`,
+          withUndo
+            ? { action: { label: 'Desfazer', onClick: () => moveCard({ ...card, status: newStatus }, oldStatus, false) } }
+            : undefined,
+        )
+      } catch {
+        // Rollback on error
+        toast.error('Não consegui mudar a etapa. Tente de novo.')
+        loadLeads()
+      }
+    })
+  }
 
+  const handleDrop = (e: React.DragEvent, newStatus: CRMStatus) => {
+    e.preventDefault()
+    if (draggedItem) moveCard(draggedItem, newStatus)
     setDraggedItem(null)
     setDragOverId(null)
   }
@@ -536,6 +583,16 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
     }
   }
 
+  // Abre na primeira etapa que tem alguém, em vez de numa coluna vazia
+  const { boardRef, active, goTo, onScroll } = useSnapBoard()
+  const positioned = useRef(false)
+  useEffect(() => {
+    if (positioned.current || leads.length === 0) return
+    positioned.current = true
+    const first = CRM_COLUMNS.findIndex((column) => leads.some((lead) => lead.status === column.id))
+    if (first > 0 && window.innerWidth < 640) goTo(first, false)
+  }, [leads, goTo])
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -554,6 +611,10 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
         onEdit={() => selectedLead && handleEdit(selectedLead)}
         onDelete={() => {
           if (selectedLead) setDeletingLead(selectedLead)
+        }}
+        onMove={(status) => {
+          setDetailOpen(false)
+          if (selectedLead) moveCard(selectedLead, status)
         }}
       />
 
@@ -589,7 +650,7 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
       />
 
       {/* Filters: tudo em uma linha */}
-      <div className="mb-4 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <Button
           type="button"
           variant="outline"
@@ -616,19 +677,17 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
             />
           </div>
         ) : (
-          <Select value={serviceFilter} onValueChange={setServiceFilter}>
-            <SelectTrigger className="flex-1 bg-secondary border-border">
-              <SelectValue placeholder="Filtrar por serviço" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os serviços</SelectItem>
-              {CRM_SERVICES.map((service) => (
-                <SelectItem key={service} value={service}>
-                  {service}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="min-w-0 flex-1">
+            <FilterPill
+              label="Filtrar por serviço"
+              value={serviceFilter}
+              onChange={setServiceFilter}
+              options={[
+                { value: 'all', label: 'Todos os serviços' },
+                ...CRM_SERVICES.map((service) => ({ value: service, label: service })),
+              ]}
+            />
+          </div>
         )}
         <CRMLeadFormDialog
           onSuccess={loadLeads}
@@ -640,12 +699,16 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
         />
       </div>
 
+      <BoardChips
+        items={CRM_COLUMNS.map((column) => ({ id: column.id, label: column.title, count: getColumnLeads(column.id).length }))}
+        active={active}
+        onSelect={goTo}
+      />
+
       {/* Kanban Board */}
-      <div className="overflow-x-auto pb-4">
-        <div className="flex gap-4 min-w-max">
+      <div ref={boardRef} onScroll={onScroll} className={BOARD_CLASS}>
           {CRM_COLUMNS.map((column) => {
             const columnLeads = getColumnLeads(column.id)
-            const statusConfig = CRM_STATUS_CONFIG[column.id]
             const columnTotal = columnLeads.reduce((sum, lead) => sum + (lead.value || 0), 0)
             const recurringTotal = columnLeads.reduce((sum, lead) => sum + (lead.recurringValue || 0), 0)
             const specificTotal = columnLeads.reduce((sum, lead) => sum + (lead.specificValue || 0), 0)
@@ -653,35 +716,30 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
             return (
               <div
                 key={column.id}
-                className="w-72 shrink-0"
+                className={COLUMN_CLASS}
                 onDragOver={handleDragOver}
                 onDrop={(e) => handleDrop(e, column.id)}
               >
                 {/* Column Header */}
-                <div className="flex items-center justify-between mb-3 px-1">
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline" className={cn('text-xs font-medium', statusConfig.color)}>
-                        {column.title}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        ({columnLeads.length})
-                      </span>
-                    </div>
-                    <span className="text-xs font-semibold text-primary px-0.5">
-                      {formatCurrencyBRL(columnTotal)}
-                    </span>
+                <div className="mb-2 flex items-start justify-between gap-2 px-1">
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-bold">
+                      {column.title} <span className="font-medium text-muted-foreground">{columnLeads.length}</span>
+                    </h2>
+                    {columnTotal > 0 && (
+                      <p className="text-sm font-semibold">{formatCurrencyBRL(columnTotal)}</p>
+                    )}
                     {(recurringTotal > 0 || specificTotal > 0) && (
-                      <span className="text-[11px] text-muted-foreground px-0.5">
-                        ↻ {formatCurrencyBRL(recurringTotal)}/mês · pontual {formatCurrencyBRL(specificTotal)}
-                      </span>
+                      <p className="text-xs text-muted-foreground">
+                        {formatCurrencyBRL(recurringTotal)}/mês · pontual {formatCurrencyBRL(specificTotal)}
+                      </p>
                     )}
                   </div>
                   <CRMLeadFormDialog
                     defaultStatus={column.id}
                     onSuccess={loadLeads}
                     trigger={
-                      <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
+                      <Button variant="ghost" size="icon" className="-mr-1 -mt-1 shrink-0" aria-label={`Novo lead em ${column.title}`}>
                         <Plus className="h-4 w-4" />
                       </Button>
                     }
@@ -689,7 +747,7 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
                 </div>
 
                 {/* Column Content */}
-                <div className="space-y-2 min-h-[200px] bg-secondary/30 rounded-lg p-2">
+                <div className="min-h-[160px] space-y-2">
                   {columnLeads.length === 0 ? (
                     <p className="text-xs text-muted-foreground text-center py-8">
                       Nenhum lead
@@ -714,15 +772,7 @@ export function CRMKanban({ initialCards = [] }: CRMKanbanProps) {
               </div>
             )
           })}
-        </div>
       </div>
-
-      {/* Loading overlay */}
-      {isPending && (
-        <div className="fixed inset-0 bg-background/50 flex items-center justify-center z-50">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      )}
     </>
   )
 }

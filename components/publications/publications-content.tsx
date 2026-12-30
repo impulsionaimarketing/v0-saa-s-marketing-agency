@@ -5,8 +5,6 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { ExternalLink, Film, ImageIcon, Images, Instagram, Plus, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   deletePublication, getPublications, getPublishingStatus, getReadyProductions, publishNow, savePublication, setPublicationStatus,
   type Publication, type PublicationInput, type PublicationStatus, type ReadyProduction,
@@ -15,7 +13,9 @@ import { getClients } from '@/lib/data/clients'
 import { useCreateParam } from '@/lib/hooks/use-create-param'
 import { PublicationDialog } from './publication-dialog'
 import { TikTokAccountsDialog } from './tiktok-accounts-dialog'
-import { FORMATS, STATUS_COLOR, STATUS_LABEL } from './publication-meta'
+import { FilterPill, PillRow, StatusTag } from '@/components/shared/screen-kit'
+import { cn } from '@/lib/utils'
+import { FORMATS, STATUS_LABEL, STATUS_TONE } from './publication-meta'
 
 const ALL = '__all__'
 const FORMAT_ICON = { reels: Film, imagem: ImageIcon, carrossel: Images, story: Smartphone }
@@ -104,15 +104,15 @@ export function PublicationsContent() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-3 sm:p-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Publicações</h1>
-          <p className="text-sm text-muted-foreground">Vídeo, legenda e conta de cada post pronto, até a hora de publicar</p>
+          <p className="hidden text-muted-foreground sm:block">Vídeo, legenda e conta de cada post pronto, até a hora de publicar</p>
         </div>
-        <div className="flex gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           <Button variant="outline" onClick={() => setTiktokOpen(true)}>Contas TikTok</Button>
-          <Button onClick={() => { setEditing(null); setOpen(true) }}><Plus className="mr-2 h-4 w-4" />Nova publicação</Button>
+          <Button onClick={() => { setEditing(null); setOpen(true) }}><Plus className="h-4 w-4" />Nova publicação</Button>
         </div>
       </div>
 
@@ -127,23 +127,32 @@ export function PublicationsContent() {
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{notice}</div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="max-w-full overflow-x-auto">
-          <TabsList>
-            <TabsTrigger value="todas">Todas ({counts.todas || 0})</TabsTrigger>
-            {(['rascunho', 'pronta', 'agendada', 'publicada', 'falhou'] as PublicationStatus[]).map((s) => (
-              <TabsTrigger key={s} value={s}>{STATUS_LABEL[s]} ({counts[s] || 0})</TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="flex-1" />
-        <Select value={clientFilter} onValueChange={setClientFilter}>
-          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Todos os clientes</SelectItem>
-            {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div role="group" aria-label="Situação" className="scrollbar-hide -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0">
+          {(['todas', 'rascunho', 'pronta', 'agendada', 'publicada', 'falhou'] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={tab === s}
+              onClick={() => setTab(s)}
+              className={cn(
+                'h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors sm:h-9',
+                tab === s ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {s === 'todas' ? 'Todas' : STATUS_LABEL[s]} {counts[s] || 0}
+            </button>
+          ))}
+        </div>
+        <PillRow>
+          <FilterPill
+            label="Cliente"
+            value={clientFilter}
+            onChange={setClientFilter}
+            allValue={ALL}
+            options={[{ value: ALL, label: 'Todos os clientes' }, ...clients.map((c) => ({ value: c.id, label: c.name }))]}
+          />
+        </PillRow>
       </div>
 
       {loading && items.length === 0 ? (
@@ -163,7 +172,7 @@ export function PublicationsContent() {
             const thumb = p.cover_url || (first?.type === 'image' ? first.url : null)
             return (
               <div key={p.id} onClick={() => { setEditing(p); setOpen(true) }}
-                className="flex cursor-pointer gap-3 rounded-xl border bg-card p-3 transition-colors hover:bg-muted/40">
+                className="flex cursor-pointer gap-3 rounded-2xl border bg-card p-3 transition-colors hover:bg-muted/40">
                 <div className="h-28 w-20 shrink-0 overflow-hidden rounded-lg bg-muted">
                   {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" />
                     : first?.type === 'video' ? <video src={first.url} className="h-full w-full object-cover" muted preload="metadata" />
@@ -171,12 +180,11 @@ export function PublicationsContent() {
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
-                      style={{ background: STATUS_COLOR[p.status] }}>{STATUS_LABEL[p.status]}</span>
+                    <StatusTag tone={STATUS_TONE[p.status]}>{STATUS_LABEL[p.status]}</StatusTag>
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" />{FORMATS[p.format]}</span>
                     {p.platform === 'tiktok' && <span className="whitespace-nowrap rounded-full bg-black px-2 py-0.5 text-[11px] font-medium text-white">TikTok{p.options?.tiktok?.mode === 'direto' ? '' : ' · rascunho'}</span>}
                   </div>
-                  <p className="truncate font-medium">{p.title}</p>
+                  <p className="line-clamp-2 font-semibold leading-snug">{p.title}</p>
                   <p className="truncate text-xs text-muted-foreground">
                     {p.client_name || 'Sem cliente'}{p.platform !== 'tiktok' && p.instagram_username ? ` · @${p.instagram_username.replace(/^@/, '')}` : ''}
                   </p>
@@ -191,14 +199,14 @@ export function PublicationsContent() {
                         <a href={p.post_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
                           aria-label="Abrir post" className="text-muted-foreground hover:text-foreground"><ExternalLink className="h-4 w-4" /></a>
                       )}
-                      {p.status === 'rascunho' && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'pronta')}>Marcar pronta</Button>}
-                      {p.status === 'pronta' && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'agendada')}>Agendar</Button>}
+                      {p.status === 'rascunho' && <Button size="sm" variant="outline" className="h-10 px-3 text-sm sm:h-7 sm:px-2 sm:text-xs" onClick={(e) => quick(e, p, 'pronta')}>Marcar pronta</Button>}
+                      {p.status === 'pronta' && <Button size="sm" variant="outline" className="h-10 px-3 text-sm sm:h-7 sm:px-2 sm:text-xs" onClick={(e) => quick(e, p, 'agendada')}>Agendar</Button>}
                       {(p.platform === 'tiktok' || connection?.ready) && (p.status === 'pronta' || p.status === 'agendada' || p.status === 'falhou') && (
-                        <Button size="sm" className="h-7 px-2 text-xs" disabled={sending !== null} onClick={(e) => sendNow(e, p)}>
+                        <Button size="sm" className="h-10 px-3 text-sm sm:h-7 sm:px-2 sm:text-xs" disabled={sending !== null} onClick={(e) => sendNow(e, p)}>
                           {sending === p.id ? 'Enviando...' : 'Publicar agora'}
                         </Button>
                       )}
-                      {(p.status === 'agendada' || p.status === 'falhou') && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={(e) => quick(e, p, 'publicada')}>Marcar publicada</Button>}
+                      {(p.status === 'agendada' || p.status === 'falhou') && <Button size="sm" variant="outline" className="h-10 px-3 text-sm sm:h-7 sm:px-2 sm:text-xs" onClick={(e) => quick(e, p, 'publicada')}>Marcar publicada</Button>}
                     </div>
                   </div>
                 </div>

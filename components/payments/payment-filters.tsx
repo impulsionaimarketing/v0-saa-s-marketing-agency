@@ -1,41 +1,47 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
+import { FilterPill, PillRow } from '@/components/shared/screen-kit'
+import { isPastDay, parseDay } from '@/lib/day'
+import { cn } from '@/lib/utils'
 import { ChevronDown, X } from 'lucide-react'
 import { type Payment } from '@/lib/data/payments'
 import { format } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
 
 interface PaymentFiltersProps {
   payments: Payment[]
   onFiltersChange: (filtered: Payment[]) => void
 }
 
+const STATUS = [
+  { value: 'pago', label: 'Pago' },
+  { value: 'pendente', label: 'Pendente' },
+  { value: 'atrasado', label: 'Atrasado' },
+]
+
 export function PaymentFilters({ payments, onFiltersChange }: PaymentFiltersProps) {
-  const [selectedMonth, setSelectedMonth] = useState<string>('')
+  const [selectedMonth, setSelectedMonth] = useState<string>('all')
   const [selectedStatus, setSelectedStatus] = useState<Set<string>>(new Set())
-  const [selectedClient, setSelectedClient] = useState<string>('')
+  const [selectedClient, setSelectedClient] = useState<string>('all')
 
   // Get unique months from payments
   const availableMonths = useMemo(() => {
     const months = new Set<string>()
     payments.forEach((payment) => {
-      const date = new Date(payment.due_date)
-      const monthYear = format(date, 'MM/yyyy')
+      const monthYear = format(parseDay(payment.due_date), 'MM/yyyy')
       months.add(monthYear)
     })
-    return Array.from(months).sort().reverse()
+    // Mais recente primeiro, comparando ano antes do mês
+    const key = (month: string) => month.slice(3) + month.slice(0, 2)
+    return Array.from(months).sort((a, b) => key(b).localeCompare(key(a)))
   }, [payments])
 
   // Get unique clients
@@ -50,12 +56,12 @@ export function PaymentFilters({ payments, onFiltersChange }: PaymentFiltersProp
   }, [payments])
 
   // Apply filters
-  useMemo(() => {
+  useEffect(() => {
     let filtered = payments
 
-    if (selectedMonth) {
+    if (selectedMonth !== 'all') {
       filtered = filtered.filter((payment) => {
-        const monthYear = format(new Date(payment.due_date), 'MM/yyyy')
+        const monthYear = format(parseDay(payment.due_date), 'MM/yyyy')
         return monthYear === selectedMonth
       })
     }
@@ -66,28 +72,28 @@ export function PaymentFilters({ payments, onFiltersChange }: PaymentFiltersProp
           if (payment.is_paid) return true
         }
         if (selectedStatus.has('pendente')) {
-          if (!payment.is_paid && new Date(payment.due_date) >= new Date()) return true
+          if (!payment.is_paid && !isPastDay(payment.due_date)) return true
         }
         if (selectedStatus.has('atrasado')) {
-          if (!payment.is_paid && new Date(payment.due_date) < new Date()) return true
+          if (!payment.is_paid && isPastDay(payment.due_date)) return true
         }
         return false
       })
     }
 
-    if (selectedClient) {
+    if (selectedClient !== 'all') {
       filtered = filtered.filter((payment) => payment.client_name === selectedClient)
     }
 
     onFiltersChange(filtered)
   }, [selectedMonth, selectedStatus, selectedClient, payments, onFiltersChange])
 
-  const isFiltered = selectedMonth || selectedStatus.size > 0 || selectedClient
+  const isFiltered = selectedMonth !== 'all' || selectedStatus.size > 0 || selectedClient !== 'all'
 
   const handleClearFilters = () => {
-    setSelectedMonth('')
+    setSelectedMonth('all')
     setSelectedStatus(new Set())
-    setSelectedClient('')
+    setSelectedClient('all')
   }
 
   const toggleStatus = (status: string) => {
@@ -101,145 +107,60 @@ export function PaymentFilters({ payments, onFiltersChange }: PaymentFiltersProp
   }
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
-      {/* Month Filter */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-2">
-            Mês: {selectedMonth || 'Todos'}
-            <ChevronDown className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-48">
-          <DropdownMenuItem onClick={() => setSelectedMonth('')}>
-            Todos os meses
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {availableMonths.map((month) => (
-            <DropdownMenuItem
-              key={month}
-              onClick={() => setSelectedMonth(month)}
-              className={selectedMonth === month ? 'bg-accent' : ''}
-            >
-              {month}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <PillRow>
+      <FilterPill
+        label="Mês"
+        value={selectedMonth}
+        onChange={setSelectedMonth}
+        options={[{ value: 'all', label: 'Todos os meses' }, ...availableMonths.map((month) => ({ value: month, label: month }))]}
+      />
 
-      {/* Status Filter */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-2">
-            Status: {selectedStatus.size > 0 ? selectedStatus.size : 'Todos'}
-            <ChevronDown className="h-4 w-4" />
+          <Button
+            variant="secondary"
+            className={cn(
+              'shrink-0 gap-1.5 rounded-xl px-3',
+              selectedStatus.size > 0 && 'bg-foreground text-background hover:bg-foreground/90',
+            )}
+          >
+            {selectedStatus.size === 0
+              ? 'Todos os status'
+              : STATUS.filter((status) => selectedStatus.has(status.value)).map((status) => status.label).join(', ')}
+            <ChevronDown className="h-4 w-4 opacity-60" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-48">
-          <DropdownMenuCheckboxItem
-            checked={selectedStatus.size === 0}
-            onCheckedChange={() => setSelectedStatus(new Set())}
-          >
+          <DropdownMenuCheckboxItem checked={selectedStatus.size === 0} onCheckedChange={() => setSelectedStatus(new Set())}>
             Todos os status
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem
-            checked={selectedStatus.has('pago')}
-            onCheckedChange={() => toggleStatus('pago')}
-          >
-            Pago
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            checked={selectedStatus.has('pendente')}
-            onCheckedChange={() => toggleStatus('pendente')}
-          >
-            Pendente
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            checked={selectedStatus.has('atrasado')}
-            onCheckedChange={() => toggleStatus('atrasado')}
-          >
-            Atrasado
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      {/* Client Filter */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-2">
-            Cliente: {selectedClient ? selectedClient.substring(0, 15) + '...' : 'Todos'}
-            <ChevronDown className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuItem onClick={() => setSelectedClient('')}>
-            Todos os clientes
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {uniqueClients.map((client) => (
-            <DropdownMenuItem
-              key={client}
-              onClick={() => setSelectedClient(client)}
-              className={selectedClient === client ? 'bg-accent' : ''}
+          {STATUS.map((status) => (
+            <DropdownMenuCheckboxItem
+              key={status.value}
+              checked={selectedStatus.has(status.value)}
+              onSelect={(e) => e.preventDefault()}
+              onCheckedChange={() => toggleStatus(status.value)}
             >
-              {client}
-            </DropdownMenuItem>
+              {status.label}
+            </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Clear Filters Button */}
+      <FilterPill
+        label="Cliente"
+        value={selectedClient}
+        onChange={setSelectedClient}
+        options={[{ value: 'all', label: 'Todos os clientes' }, ...uniqueClients.map((client) => ({ value: client, label: client }))]}
+      />
+
       {isFiltered && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleClearFilters}
-          className="gap-2 text-destructive hover:text-destructive"
-        >
-          Limpar Filtros
+        <Button variant="ghost" onClick={handleClearFilters} className="shrink-0 gap-1 px-2">
           <X className="h-4 w-4" />
+          Limpar
         </Button>
       )}
-
-      {/* Active Filters Display */}
-      {isFiltered && (
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-          {selectedMonth && (
-            <Badge variant="secondary" className="gap-1">
-              Mês: {selectedMonth}
-              <button
-                onClick={() => setSelectedMonth('')}
-                className="ml-1 hover:text-destructive"
-              >
-                ✕
-              </button>
-            </Badge>
-          )}
-          {selectedStatus.size > 0 && (
-            <Badge variant="secondary" className="gap-1">
-              Status: {Array.from(selectedStatus).join(', ')}
-              <button
-                onClick={() => setSelectedStatus(new Set())}
-                className="ml-1 hover:text-destructive"
-              >
-                ✕
-              </button>
-            </Badge>
-          )}
-          {selectedClient && (
-            <Badge variant="secondary" className="gap-1">
-              {selectedClient}
-              <button
-                onClick={() => setSelectedClient('')}
-                className="ml-1 hover:text-destructive"
-              >
-                ✕
-              </button>
-            </Badge>
-          )}
-        </div>
-      )}
-    </div>
+    </PillRow>
   )
 }

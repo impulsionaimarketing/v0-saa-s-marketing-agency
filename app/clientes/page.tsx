@@ -26,11 +26,11 @@ export default function ClientesPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="clientes" moduleDisplayName="Clientes">
         <AppShell>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Page header */}
             <div>
               <h1 className="text-2xl font-bold">Clientes</h1>
-              <p className="text-muted-foreground text-sm sm:text-base">Gerencie os clientes da agência</p>
+              <p className="hidden text-muted-foreground sm:block">Gerencie os clientes da agência</p>
             </div>
 
             {/* Clients table */}

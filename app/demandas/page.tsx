@@ -27,11 +27,11 @@ export default function DemandasPage() {
     <ProtectedRoute>
       <ModuleAccessWrapper moduleName="demandas" moduleDisplayName="Demandas">
         <AppShell>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Page header */}
             <div>
               <h1 className="text-2xl font-bold">Demandas</h1>
-              <p className="text-muted-foreground text-sm sm:text-base">Gerencie as demandas da agência</p>
+              <p className="hidden text-muted-foreground sm:block">Gerencie as demandas da agência</p>
             </div>
 
             {/* Kanban board */}

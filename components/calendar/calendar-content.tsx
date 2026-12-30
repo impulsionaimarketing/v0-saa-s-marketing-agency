@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   addMonths, addWeeks, eachDayOfInterval, endOfMonth, endOfWeek, format,
-  isBefore, startOfDay, startOfMonth, startOfWeek,
+  isBefore, isSameDay, isSameMonth, startOfDay, startOfMonth, startOfWeek,
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { ChevronLeft, ChevronRight, ExternalLink, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { FilterPill, PillRow, SectionTitle, Segmented } from '@/components/shared/screen-kit'
+import { MonthAgenda, dayTitle } from '@/components/shared/month-agenda'
+import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   deleteCalendarEvent, getCalendarItems, moveCalendarEvent, saveCalendarEvent,
@@ -21,7 +22,7 @@ import { getUsers } from '@/lib/data/users'
 import { useCreateParam } from '@/lib/hooks/use-create-param'
 import { CalendarGrid } from './calendar-grid'
 import { EventDialog } from './event-dialog'
-import { EVENT_STATUS, EVENT_TYPES, SOURCE_LABEL } from './calendar-meta'
+import { EVENT_BAR, EVENT_STATUS, EVENT_TYPES, SOURCE_LABEL } from './calendar-meta'
 import type { CalendarEventType } from '@/lib/data/calendar'
 
 const ALL = '__all__'
@@ -44,6 +45,7 @@ export function CalendarContent() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<CalendarItem | null>(null)
   const [defaultDate, setDefaultDate] = useState(new Date())
+  const [selectedDay, setSelectedDay] = useState(new Date())
   const [detail, setDetail] = useState<CalendarItem | null>(null)
 
   const { days, rangeStart, rangeEnd } = useMemo(() => {
@@ -104,23 +106,57 @@ export function CalendarContent() {
     if (!r.ok) { toast.error(r.error || 'Erro ao mover'); load() }
   }
 
-  const step = (dir: 1 | -1) => setCursor((c) => (view === 'month' ? addMonths(c, dir) : addWeeks(c, dir)))
+  const goToDate = (date: Date) => {
+    setCursor(date)
+    // Mantém um dia do mês aberto selecionado na versão de celular
+    if (view === 'month') setSelectedDay(isSameMonth(date, new Date()) ? new Date() : startOfMonth(date))
+  }
+  const step = (dir: 1 | -1) => goToDate(view === 'month' ? addMonths(cursor, dir) : addWeeks(cursor, dir))
+  const itemsOf = (day: Date) => filtered.filter((i) => isSameDay(new Date(i.date), day))
+
+  const renderDay = (day: Date) => {
+    const list = itemsOf(day)
+    if (list.length === 0) return <p className="py-3 text-sm text-muted-foreground">Dia livre.</p>
+    return (
+      <ul className="divide-y divide-border">
+        {list.map((i) => (
+          <li key={i.id}>
+            <button type="button" onClick={() => onItemClick(i)} className="flex min-h-16 w-full items-center gap-3 py-2 text-left">
+              <span className={cn('h-10 w-1 shrink-0 rounded-full', EVENT_BAR[i.type])} />
+              <span className={cn('min-w-0 flex-1', i.status === 'concluido' && 'text-muted-foreground')}>
+                <span className={cn('line-clamp-2 font-semibold leading-snug', i.status === 'concluido' && 'line-through')}>{i.title}</span>
+                <span className="block truncate text-sm text-muted-foreground">
+                  {EVENT_TYPES[i.type].label}{i.client_name ? `, ${i.client_name}` : ''}
+                </span>
+              </span>
+              {!i.all_day && <span className="shrink-0 text-sm font-semibold">{format(new Date(i.date), 'HH:mm')}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
   const rawTitle = view === 'month'
     ? format(cursor, "MMMM 'de' yyyy", { locale: ptBR })
     : `${format(days[0], 'd MMM', { locale: ptBR })} – ${format(days[6], 'd MMM yyyy', { locale: ptBR })}`
   const title = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
 
   return (
-    <div className="flex flex-col gap-4 p-3 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Calendário</h1>
           <p className="text-sm text-muted-foreground">
-            Demandas, publicações, cobranças, reuniões e prazos num lugar só
-            {overdue > 0 && <span className="font-medium text-destructive"> · {overdue} atrasado(s)</span>}
+            <span className="hidden sm:inline">Demandas, publicações, cobranças, reuniões e prazos num lugar só</span>
+            {overdue > 0 && (
+              <span className="font-medium text-destructive">
+                <span className="hidden sm:inline"> · </span>{overdue} {overdue === 1 ? 'atrasado' : 'atrasados'}
+              </span>
+            )}
           </p>
         </div>
-        <Button onClick={() => openNew(new Date())}><Plus className="mr-2 h-4 w-4" />Novo item</Button>
+        <Button className="shrink-0" onClick={() => openNew(new Date())}><Plus className="h-4 w-4" />Novo item</Button>
       </div>
 
       {notice && (
@@ -131,35 +167,42 @@ export function CalendarContent() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="Anterior" onClick={() => step(-1)}><ChevronLeft className="h-4 w-4" /></Button>
-        <Button variant="outline" size="icon" aria-label="Próximo" onClick={() => step(1)}><ChevronRight className="h-4 w-4" /></Button>
-        <Button variant="outline" onClick={() => setCursor(new Date())}>Hoje</Button>
-        <h2 className="mx-2 text-lg font-semibold">{title}</h2>
-        <div className="flex-1" />
-        <Tabs value={view} onValueChange={(v) => setView(v as 'month' | 'week')}>
-          <TabsList>
-            <TabsTrigger value="month">Mês</TabsTrigger>
-            <TabsTrigger value="week">Semana</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Todos os tipos</SelectItem>
-            {Object.entries(EVENT_TYPES).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={clientFilter} onValueChange={setClientFilter}>
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Todos os clientes</SelectItem>
-            {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" className="-ml-2 sm:ml-0" aria-label="Anterior" onClick={() => step(-1)}><ChevronLeft className="h-5 w-5" /></Button>
+          <h2 className="flex-1 text-center text-lg font-bold sm:flex-none sm:px-2">{title}</h2>
+          <Button variant="ghost" size="icon" aria-label="Próximo" onClick={() => step(1)}><ChevronRight className="h-5 w-5" /></Button>
+          <Button variant="outline" onClick={() => goToDate(new Date())}>Hoje</Button>
+        </div>
+        <Segmented
+          label="Visão"
+          className="sm:ml-auto"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'month', label: 'Mês' },
+            { value: 'week', label: 'Semana' },
+          ]}
+        />
+        <PillRow>
+          <FilterPill
+            label="Tipo"
+            value={typeFilter}
+            onChange={setTypeFilter}
+            allValue={ALL}
+            options={[{ value: ALL, label: 'Todos os tipos' }, ...Object.entries(EVENT_TYPES).map(([k, v]) => ({ value: k, label: v.label }))]}
+          />
+          <FilterPill
+            label="Cliente"
+            value={clientFilter}
+            onChange={setClientFilter}
+            allValue={ALL}
+            options={[{ value: ALL, label: 'Todos os clientes' }, ...clients.map((c) => ({ value: c.id, label: c.name }))]}
+          />
+        </PillRow>
       </div>
 
-      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+      <div className="hidden flex-wrap gap-3 text-xs text-muted-foreground sm:flex">
         {(Object.keys(EVENT_TYPES) as CalendarEventType[]).map((k) => (
           <span key={k} className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: EVENT_TYPES[k].color }} />
@@ -168,7 +211,28 @@ export function CalendarContent() {
         ))}
       </div>
 
-      <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+      {/* Celular: mês com pontos e lista do dia, ou a semana em lista */}
+      <div className={cn('transition-opacity sm:hidden', loading && 'opacity-60')}>
+        {view === 'month' ? (
+          <MonthAgenda days={days} month={cursor} selected={selectedDay} onSelect={setSelectedDay} countFor={(day) => itemsOf(day).length}>
+            {renderDay(selectedDay)}
+            <Button variant="secondary" className="mt-2 w-full" onClick={() => openNew(selectedDay)}>
+              <Plus className="h-4 w-4" />Adicionar neste dia
+            </Button>
+          </MonthAgenda>
+        ) : (
+          <div className="space-y-5">
+            {days.map((day) => (
+              <section key={day.toISOString()}>
+                <SectionTitle aside={itemsOf(day).length || undefined}>{dayTitle(day)}</SectionTitle>
+                {renderDay(day)}
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className={cn('hidden transition-opacity sm:block', loading && 'opacity-60')}>
         <CalendarGrid
           days={days} month={cursor} items={filtered}
           tall={view === 'week'} maxPerDay={view === 'week' ? 20 : 3}

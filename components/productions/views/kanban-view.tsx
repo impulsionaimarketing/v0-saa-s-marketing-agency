@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Video, Image as ImageIcon, Calendar, GripVertical, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { BOARD_CLASS, BoardChips, COLUMN_CLASS, useSnapBoard } from '@/components/shared/screen-kit'
 
 interface ProductionFile {
   id: string
@@ -155,14 +156,14 @@ function KanbanColumn({
   return (
     <div 
       className={cn(
-        'flex-shrink-0 w-72 flex flex-col rounded-xl transition-colors duration-200',
+        'flex flex-col rounded-xl transition-colors duration-200',
         isDragOver && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
       )}
       onDragOver={onDragOver}
       onDrop={(e) => onDrop(e, column.id)}
     >
       {/* Column header */}
-      <div className="flex items-center gap-2 px-3 py-2.5 mb-3">
+      <div className="flex items-center gap-2 mb-2 px-1 py-1">
         <div className={cn('w-2.5 h-2.5 rounded-full', column.color)} />
         <span className="text-sm font-semibold text-foreground">{column.label}</span>
         <Badge variant="secondary" className="ml-auto text-xs h-5 px-2">
@@ -171,10 +172,10 @@ function KanbanColumn({
       </div>
 
       {/* Cards container */}
-      <div className="flex-1 space-y-3 px-1 pb-4 overflow-y-auto max-h-[calc(100vh-320px)] scrollbar-hide">
+      <div className="scrollbar-hide flex-1 space-y-2 sm:max-h-[calc(100vh-320px)] sm:overflow-y-auto">
         {productions.length === 0 ? (
           <div className="flex items-center justify-center h-24 border-2 border-dashed border-border rounded-lg">
-            <p className="text-xs text-muted-foreground">Arraste itens aqui</p>
+            <p className="text-sm text-muted-foreground"><span className="sm:hidden">Nada nesta etapa</span><span className="hidden sm:inline">Arraste itens aqui</span></p>
           </div>
         ) : (
           productions.map((production) => (
@@ -194,7 +195,16 @@ function KanbanColumn({
 export function KanbanView({ productions, onSelect, onUpdateStatus }: KanbanViewProps) {
   const [draggedItem, setDraggedItem] = useState<Production | null>(null)
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const { boardRef, active, goTo, onScroll } = useSnapBoard()
+
+  // Abre na primeira etapa que tem conteúdo
+  const positioned = useRef(false)
+  useEffect(() => {
+    if (positioned.current || productions.length === 0) return
+    positioned.current = true
+    const first = KANBAN_COLUMNS.findIndex((column) => productions.some((p) => p.status === column.id))
+    if (first > 0 && window.innerWidth < 640) goTo(first, false)
+  }, [productions, goTo])
 
   const handleDragStart = (e: React.DragEvent, production: Production) => {
     setDraggedItem(production)
@@ -228,13 +238,17 @@ export function KanbanView({ productions, onSelect, onUpdateStatus }: KanbanView
   }
 
   return (
-    <div 
-      ref={scrollRef}
-      className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide"
-    >
+    <div className="space-y-3">
+    <BoardChips
+      items={KANBAN_COLUMNS.map((column) => ({ id: column.id, label: column.label, count: getProductionsByStatus(column.id).length }))}
+      active={active}
+      onSelect={goTo}
+    />
+    <div ref={boardRef} onScroll={onScroll} className={BOARD_CLASS}>
       {KANBAN_COLUMNS.map((column) => (
         <div
           key={column.id}
+          className={COLUMN_CLASS}
           onDragEnter={() => handleDragEnter(column.id)}
           onDragLeave={handleDragLeave}
         >
@@ -249,6 +263,7 @@ export function KanbanView({ productions, onSelect, onUpdateStatus }: KanbanView
           />
         </div>
       ))}
+    </div>
     </div>
   )
 }

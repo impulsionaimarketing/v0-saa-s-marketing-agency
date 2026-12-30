@@ -12,10 +12,10 @@ function getStoredValue<T>(key: string, defaultValue: T): T {
   }
 }
 
-export function usePersistedFilters<T extends Record<string, string>>(
+export function usePersistedFilters<T extends object>(
   storageKey: string,
   defaults: T
-): [T, (key: keyof T, value: string) => void, () => void] {
+): [T, (key: keyof T, value: T[keyof T]) => void, () => void] {
   const [filters, setFilters] = useState<T>(() =>
     getStoredValue<T>(storageKey, defaults)
   )
@@ -27,7 +27,7 @@ export function usePersistedFilters<T extends Record<string, string>>(
     }
   }, [filters, storageKey])
 
-  const setFilter = useCallback((key: keyof T, value: string) => {
+  const setFilter = useCallback((key: keyof T, value: T[keyof T]) => {
     setFilters((prev) => ({ ...prev, [key]: value }))
   }, [])
 

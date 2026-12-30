@@ -11,6 +11,18 @@ export const EVENT_TYPES: Record<CalendarEventType, { label: string; color: stri
   pagamento: { label: 'Pagamento / contrato', color: '#22C55E' },
 }
 
+// As mesmas cores de EVENT_TYPES, para a barra lateral das listas
+export const EVENT_BAR: Record<CalendarEventType, string> = {
+  publicacao: 'bg-[#CC3334]',
+  story: 'bg-[#E8833A]',
+  reuniao: 'bg-[#3B82F6]',
+  prazo: 'bg-[#EAB308]',
+  demanda: 'bg-[#8B5CF6]',
+  compromisso: 'bg-[#14B8A6]',
+  data_comemorativa: 'bg-[#EC4899]',
+  pagamento: 'bg-[#22C55E]',
+}
+
 export const EVENT_STATUS: Record<CalendarEventStatus, string> = {
   pendente: 'Pendente',
   roteiro: 'Roteiro',
