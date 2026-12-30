@@ -59,8 +59,7 @@ function FormattedText({ text }: { text: string }) {
   )
 }
 
-export function AgentChat() {
-  const [isOpen, setIsOpen] = useState(false)
+export function AgentChat({ isOpen, setIsOpen }: { isOpen: boolean; setIsOpen: (open: boolean) => void }) {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -344,7 +343,7 @@ export function AgentChat() {
             "animate-in slide-in-from-bottom-4 fade-in duration-300",
             isFullscreen 
               ? "inset-0 rounded-none" 
-              : "bottom-24 right-6 w-[380px] h-[520px] max-h-[calc(100dvh-7rem)] rounded-2xl max-sm:inset-4 max-sm:w-auto max-sm:h-auto max-sm:max-h-none max-sm:bottom-20"
+              : "bottom-24 right-6 w-[380px] h-[520px] max-h-[calc(100dvh-7rem)] rounded-2xl max-sm:inset-4 max-sm:w-auto max-sm:h-auto max-sm:max-h-none max-sm:bottom-[calc(var(--bottom-nav)+1rem)]"
           )}
         >
           {/* Header */}
@@ -557,7 +556,7 @@ export function AgentChat() {
         onClick={() => setIsOpen(!isOpen)}
         size="icon-lg"
         className={cn(
-          "fixed bottom-6 right-6 z-50 rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105",
+          "fixed bottom-6 right-6 z-50 hidden lg:inline-flex rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105",
           isOpen && "bg-secondary text-secondary-foreground hover:bg-secondary/80"
         )}
       >

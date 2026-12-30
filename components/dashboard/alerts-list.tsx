@@ -49,7 +49,7 @@ export async function AlertsList() {
 
         {all.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground">
-            <CheckCircle2 className="h-8 w-8 text-primary" />
+            <CheckCircle2 className="h-8 w-8 text-success" />
             Nenhum alerta pendente
           </div>
         ) : (

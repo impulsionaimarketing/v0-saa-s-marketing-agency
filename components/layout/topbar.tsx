@@ -1,6 +1,8 @@
 'use client'
 
-import { Search, LogOut, Menu, Sun, Moon } from 'lucide-react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { Search, LogOut, Sparkles, Sun, Moon } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,10 +22,10 @@ import { clearAuthCookie } from '@/lib/auth/cookies'
 interface TopbarProps {
   onRoleChange?: (role: string) => void
   currentRole?: string
-  onMenuClick?: () => void
+  onAgentClick?: () => void
 }
 
-export function Topbar({ onRoleChange, currentRole, onMenuClick }: TopbarProps) {
+export function Topbar({ onRoleChange, currentRole, onAgentClick }: TopbarProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [isLight, setIsLight] = useState(false)
   const { user, logout } = useAuth()
@@ -59,13 +61,11 @@ export function Topbar({ onRoleChange, currentRole, onMenuClick }: TopbarProps) 
 
   return (
     <header className="sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-3 sm:px-6 gap-2 sm:gap-4">
-      {/* Mobile menu button */}
-      {onMenuClick && (
-        <Button variant="ghost" size="icon" className="lg:hidden shrink-0" onClick={onMenuClick}>
-          <Menu className="h-5 w-5" />
-          <span className="sr-only">Abrir menu</span>
-        </Button>
-      )}
+      {/* Marca: no celular fica no topo, porque o menu lateral só existe no computador */}
+      <Link href="/" className="flex shrink-0 items-center gap-2 lg:hidden">
+        <Image src="/brand/foguete-vermelho.svg" alt="" width={28} height={28} priority className="h-7 w-7" />
+        <span className="font-display text-lg font-bold tracking-tight">Impulsionaí</span>
+      </Link>
 
       {/* Search */}
       <div className="hidden sm:flex items-center gap-4 flex-1 max-w-md">
@@ -82,13 +82,18 @@ export function Topbar({ onRoleChange, currentRole, onMenuClick }: TopbarProps) 
       </div>
 
       {/* Right side */}
-      <div className="flex items-center gap-1 sm:gap-2 ml-auto">
+      <div className="flex items-center gap-0.5 sm:gap-2 ml-auto">
+        {onAgentClick && (
+          <Button variant="ghost" size="icon" className="h-10 w-10 lg:hidden" onClick={onAgentClick} aria-label="Assistente IA">
+            <Sparkles className="h-5 w-5" />
+          </Button>
+        )}
         {/* Theme toggle */}
         <Button
           variant="ghost"
           size="sm"
           onClick={toggleTheme}
-          className="h-9 w-9 sm:h-10 sm:w-10"
+          className="h-10 w-10"
           title={isLight ? 'Mudar para tema escuro' : 'Mudar para tema claro'}
         >
           {isLight ? <Moon className="h-4 w-4 sm:h-5 sm:w-5" /> : <Sun className="h-4 w-4 sm:h-5 sm:w-5" />}
@@ -100,7 +105,7 @@ export function Topbar({ onRoleChange, currentRole, onMenuClick }: TopbarProps) 
         {user ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="gap-1 sm:gap-2 h-9 sm:h-10 px-2 sm:px-3">
+              <Button variant="ghost" size="sm" className="gap-1 sm:gap-2 h-10 px-1.5 sm:px-3">
                 <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
                   {userInitial}
                 </div>

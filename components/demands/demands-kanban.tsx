@@ -34,7 +34,7 @@ import { useDragScroll } from '@/lib/hooks/use-drag-scroll'
 type DemandStatus = Demand['status']
 
 const columns: { id: DemandStatus; title: string; color: string }[] = [
-  { id: 'A Fazer', title: 'A Fazer', color: 'bg-muted' },
+  { id: 'A Fazer', title: 'A Fazer', color: 'bg-muted-foreground' },
   { id: 'Em Produção', title: 'Fazendo', color: 'bg-warning' },
   { id: 'Publicado', title: 'Feito', color: 'bg-success' },
 ]

@@ -6,6 +6,7 @@ import React from "react"
 import { useState, createContext, useContext } from 'react'
 import { Sidebar } from './sidebar'
 import { Topbar } from './topbar'
+import { MobileNav } from './mobile-nav'
 import { AgentChat } from '@/components/ai-agent/agent-chat'
 import type { UserRole } from '@/lib/mock-data'
 import { cn } from '@/lib/utils'
@@ -34,15 +35,13 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const [currentRole, setCurrentRole] = useState<UserRole>('Admin')
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [agentOpen, setAgentOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   return (
     <AppContext.Provider value={{ currentRole, setCurrentRole, sidebarCollapsed, setSidebarCollapsed }}>
       <div className="min-h-screen bg-background">
         <Sidebar 
-          mobileOpen={mobileOpen} 
-          setMobileOpen={setMobileOpen}
           collapsed={sidebarCollapsed}
           setCollapsed={setSidebarCollapsed}
         />
@@ -53,14 +52,15 @@ export function AppShell({ children }: AppShellProps) {
           <Topbar
             currentRole={currentRole}
             onRoleChange={setCurrentRole}
-            onMenuClick={() => setMobileOpen(true)}
+            onAgentClick={() => setAgentOpen((v) => !v)}
           />
-          <main className="p-3 sm:p-4 md:p-6">
+          <main className="p-3 pb-[calc(var(--bottom-nav)+1rem)] sm:p-4 sm:pb-[calc(var(--bottom-nav)+1.5rem)] md:p-6 md:pb-[calc(var(--bottom-nav)+1.5rem)]">
             <NotificationBanner />
             {children}
           </main>
         </div>
-        <AgentChat />
+        <MobileNav />
+        <AgentChat isOpen={agentOpen} setIsOpen={setAgentOpen} />
       </div>
     </AppContext.Provider>
   )

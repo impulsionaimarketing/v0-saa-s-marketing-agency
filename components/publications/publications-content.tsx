@@ -12,6 +12,7 @@ import {
   type Publication, type PublicationInput, type PublicationStatus, type ReadyProduction,
 } from '@/lib/data/publications'
 import { getClients } from '@/lib/data/clients'
+import { useCreateParam } from '@/lib/hooks/use-create-param'
 import { PublicationDialog } from './publication-dialog'
 import { TikTokAccountsDialog } from './tiktok-accounts-dialog'
 import { FORMATS, STATUS_COLOR, STATUS_LABEL } from './publication-meta'
@@ -43,6 +44,7 @@ export function PublicationsContent() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useCreateParam(() => { setEditing(null); setOpen(true) })
   useEffect(() => { getPublishingStatus().then(setConnection).catch(() => {}) }, [])
   // Enquanto houver envio em andamento, atualiza a tela sozinha
   const inProgress = items.some((i) => i.status === 'publicando')

@@ -292,7 +292,7 @@ export default function RelatoriosPage() {
 
           {/* Barra fixa: aparece quando há relatórios marcados */}
           {selected.size > 0 && (
-            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 p-3 backdrop-blur">
+            <div className="fixed inset-x-0 bottom-[var(--bottom-nav)] z-40 border-t border-border bg-card/95 p-3 backdrop-blur">
               <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
                 <span className="text-sm font-medium">{selected.size} selecionado{selected.size > 1 ? 's' : ''}</span>
                 <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Limpar</Button>

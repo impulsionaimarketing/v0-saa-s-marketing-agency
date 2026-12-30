@@ -95,7 +95,7 @@ export function ClientOnboardingTab({ clientId }: ClientOnboardingTabProps) {
             {/* Progress bar */}
             <div className="w-full bg-secondary rounded-full h-2 overflow-hidden">
               <div
-                className="bg-primary h-full rounded-full transition-all duration-300"
+                className="bg-success h-full rounded-full transition-all duration-300"
                 style={{ width: `${completionPercentage}%` }}
               />
             </div>

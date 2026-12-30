@@ -1,304 +1,64 @@
-'use client'
-
-import React from "react"
-
-import { createClient } from '@/lib/supabase/client'
-import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
+import type { Metadata } from 'next'
 import Image from 'next/image'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
-import { setAuthCookie } from '@/lib/auth/cookies'
+import { DM_Sans, Space_Grotesk } from 'next/font/google'
+import { LoginForm } from '@/components/auth/login-form'
+import { cn } from '@/lib/utils'
 
-export default function LoginPage() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [showForgotPassword, setShowForgotPassword] = useState(false)
-  const [forgotEmail, setForgotEmail] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [forgotError, setForgotError] = useState<string | null>(null)
-  const [forgotSuccess, setForgotSuccess] = useState(false)
-  const [isForgotLoading, setIsForgotLoading] = useState(false)
-  const router = useRouter()
+const dmSans = DM_Sans({ subsets: ['latin'] })
+const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], weight: '700' })
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const supabase = createClient()
-    setIsLoading(true)
-    setError(null)
+export const metadata: Metadata = {
+  title: 'Entrar | Impulsionaí Marketing',
+}
 
-    try {
-      // Usar RPC function de autenticação contra a tabela users
-      const { data, error: rpcError } = await supabase.rpc('authenticate_user', {
-        p_email: email,
-        p_password: password,
-      })
+// Só aceita páginas do próprio painel, para o login não levar a outro site
+function internalPath(from: unknown): string {
+  return typeof from === 'string' && /^\/(?![/\\]|auth|api)[^\\\s]*$/.test(from) ? from : '/'
+}
 
-      if (rpcError) {
-        throw new Error('Email ou senha incorretos')
-      }
-
-      if (!data || data.length === 0 || !data[0].authenticated) {
-        throw new Error('Email ou senha incorretos')
-      }
-
-      const user = data[0]
-
-      // Dados do usuário autenticado
-      const userData = {
-        id: user.id,
-        email: user.email || '',
-        name: user.name || '',
-        role: user.role || 'Colaborador',
-        area: user.area || '',
-        modules_access: user.modules_access || [],
-      }
-
-      // Armazenar informações do usuário no localStorage
-      localStorage.setItem('user', JSON.stringify(userData))
-
-      // Armazenar em cookie para autenticação server-side
-      await setAuthCookie(userData)
-
-      // Redirecionar para dashboard
-      router.push('/')
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Erro ao fazer login'
-      setError(message)
-      console.error('[v0] Login error:', error)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setForgotError(null)
-    setForgotSuccess(false)
-    setIsForgotLoading(true)
-
-    if (newPassword !== confirmPassword) {
-      setForgotError('As senhas não correspondem')
-      setIsForgotLoading(false)
-      return
-    }
-
-    if (newPassword.length < 6) {
-      setForgotError('A senha deve ter pelo menos 6 caracteres')
-      setIsForgotLoading(false)
-      return
-    }
-
-    try {
-      const supabase = createClient()
-      const { data, error: rpcError } = await supabase.rpc('reset_user_password', {
-        p_email: forgotEmail,
-        p_new_password: newPassword,
-      })
-
-      if (rpcError) {
-        throw new Error('Erro ao resetar senha')
-      }
-
-      if (data?.success) {
-        setForgotSuccess(true)
-        setForgotEmail('')
-        setNewPassword('')
-        setConfirmPassword('')
-        
-        // Fechar modal após 2 segundos
-        setTimeout(() => {
-          setShowForgotPassword(false)
-          setForgotSuccess(false)
-        }, 2000)
-      } else {
-        throw new Error(data?.message || 'Email não encontrado')
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Erro ao resetar senha'
-      setForgotError(message)
-      console.error('[v0] Forgot password error:', error)
-    } finally {
-      setIsForgotLoading(false)
-    }
-  }
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string | string[] }>
+}) {
+  const { from } = await searchParams
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6 md:p-8">
-      <Card className="w-full max-w-sm bg-card border-border">
-        <CardHeader className="space-y-4 text-center">
-          <div className="flex justify-center">
-            <Image 
-              src="https://impulsionaimarketing.com.br/wp-content/uploads/2026/02/Impulsionai-4-1.png"
-              alt="Impulsionaí Marketing"
-              width={180}
-              height={60}
-              className="object-contain"
-            />
-          </div>
-          <CardTitle className="text-2xl">Bem-vindo</CardTitle>
-          <CardDescription>
-            Acesse sua conta para continuar
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {error && (
-            <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
-            </div>
-          )}
+    <div
+      className={cn(
+        dmSans.className,
+        'flex min-h-dvh flex-col bg-[#CC3334] text-black lg:grid lg:grid-cols-2',
+      )}
+    >
+      <div className="relative flex min-h-40 flex-1 items-end overflow-hidden px-6 pb-7 pt-[max(1.5rem,env(safe-area-inset-top))] text-white sm:px-10 lg:p-14">
+        <Image
+          src="/brand/foguete-branco.svg"
+          alt=""
+          width={640}
+          height={640}
+          priority
+          className="pointer-events-none absolute -right-6 top-6 h-40 w-40 max-w-none opacity-20 lg:-right-16 lg:top-10 lg:h-[32rem] lg:w-[32rem]"
+        />
+        <div className="relative flex items-center gap-3 lg:gap-5">
+          <Image
+            src="/brand/foguete-branco.svg"
+            alt=""
+            width={96}
+            height={96}
+            priority
+            className="h-11 w-11 lg:h-16 lg:w-16"
+          />
+          <p className={cn(spaceGrotesk.className, 'text-3xl leading-none tracking-tight lg:text-5xl')}>
+            Impulsionaí
+          </p>
+        </div>
+      </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm">
-                Email
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="seu@email.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={isLoading}
-                className="bg-secondary border-border text-sm"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-sm">
-                Senha
-              </Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="Sua senha"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={isLoading}
-                className="bg-secondary border-border text-sm"
-                required
-              />
-            </div>
-
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={isLoading}
-            >
-              {isLoading ? 'Entrando...' : 'Entrar'}
-            </Button>
-          </form>
-
-          <div className="flex justify-center">
-            <Dialog open={showForgotPassword} onOpenChange={setShowForgotPassword}>
-              <DialogTrigger asChild>
-                <button className="text-sm text-primary hover:underline bg-transparent">
-                  Esqueceu sua senha?
-                </button>
-              </DialogTrigger>
-              <DialogContent className="bg-card border-border">
-                <DialogHeader>
-                  <DialogTitle>Recuperar Senha</DialogTitle>
-                  <DialogDescription>
-                    Digite seu email e uma nova senha para recuperar o acesso
-                  </DialogDescription>
-                </DialogHeader>
-
-                {forgotSuccess ? (
-                  <div className="rounded-lg bg-green-500/10 p-4 text-sm text-green-600 text-center">
-                    Senha resetada com sucesso! Você pode fazer login com a nova senha.
-                  </div>
-                ) : (
-                  <form onSubmit={handleForgotPassword} className="space-y-4">
-                    {forgotError && (
-                      <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-                        {forgotError}
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      <Label htmlFor="forgot-email" className="text-sm">
-                        Email
-                      </Label>
-                      <Input
-                        id="forgot-email"
-                        type="email"
-                        placeholder="seu@email.com"
-                        value={forgotEmail}
-                        onChange={(e) => setForgotEmail(e.target.value)}
-                        disabled={isForgotLoading}
-                        className="bg-secondary border-border text-sm"
-                        required
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="new-password" className="text-sm">
-                        Nova Senha
-                      </Label>
-                      <Input
-                        id="new-password"
-                        type="password"
-                        placeholder="Nova senha"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        disabled={isForgotLoading}
-                        className="bg-secondary border-border text-sm"
-                        required
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="confirm-password" className="text-sm">
-                        Confirmar Senha
-                      </Label>
-                      <Input
-                        id="confirm-password"
-                        type="password"
-                        placeholder="Confirme a nova senha"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        disabled={isForgotLoading}
-                        className="bg-secondary border-border text-sm"
-                        required
-                      />
-                    </div>
-
-                    <Button
-                      type="submit"
-                      className="w-full"
-                      disabled={isForgotLoading}
-                    >
-                      {isForgotLoading ? 'Resetando...' : 'Resetar Senha'}
-                    </Button>
-                  </form>
-                )}
-              </DialogContent>
-            </Dialog>
-          </div>
-        </CardContent>
-      </Card>
+      <main className="flex flex-col rounded-t-[1.75rem] bg-white px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-8 sm:px-10 lg:justify-center lg:rounded-none lg:p-14">
+        <div className="mx-auto w-full max-w-sm">
+          <LoginForm redirectTo={internalPath(from)} titleFont={spaceGrotesk.className} />
+        </div>
+      </main>
     </div>
   )
 }

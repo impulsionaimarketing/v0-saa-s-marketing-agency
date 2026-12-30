@@ -18,6 +18,7 @@ import {
 } from '@/lib/data/calendar'
 import { getClients } from '@/lib/data/clients'
 import { getUsers } from '@/lib/data/users'
+import { useCreateParam } from '@/lib/hooks/use-create-param'
 import { CalendarGrid } from './calendar-grid'
 import { EventDialog } from './event-dialog'
 import { EVENT_STATUS, EVENT_TYPES, SOURCE_LABEL } from './calendar-meta'
@@ -77,6 +78,7 @@ export function CalendarContent() {
   const overdue = items.filter((i) => i.status !== 'concluido' && isBefore(new Date(i.date), today)).length
 
   const openNew = (d: Date) => { setEditing(null); setDefaultDate(d); setDialogOpen(true) }
+  useCreateParam(() => openNew(new Date()))
 
   const onItemClick = (i: CalendarItem) => {
     if (i.source === 'manual') { setEditing(i); setDialogOpen(true) } else setDetail(i)

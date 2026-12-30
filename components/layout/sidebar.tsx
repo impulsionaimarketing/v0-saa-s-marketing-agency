@@ -1,149 +1,85 @@
 'use client'
 
-import React from "react"
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
-  LayoutDashboard,
-  Users,
-  ClipboardList,
-  Film,
-  Target,
-  FileText,
-  UserCircle,
-  AlertTriangle,
-  Settings,
-  ChevronLeft,
-  ChevronRight,
-  Menu,
-  X,
-  CreditCard,
-  Lock,
-  CheckSquare,
-  Calendar,
-  CalendarDays,
-  Send,
-  Kanban,
-  Instagram,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { useModuleAccess } from '@/lib/hooks/use-module-access'
-
-interface MenuItem {
-  name: string
-  href: string
-  icon: React.ComponentType<{ className?: string }>
-  moduleName?: string
-}
-
-const menuItems: MenuItem[] = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard, moduleName: 'dashboard' },
-  { name: 'CRM', href: '/crm', icon: Kanban, moduleName: 'crm' },
-  { name: 'Clientes', href: '/clientes', icon: Users, moduleName: 'clientes' },
-  { name: 'Onboarding', href: '/onboarding', icon: CheckSquare, moduleName: 'clientes' },
-  { name: 'Cobranças', href: '/cobrancas', icon: CreditCard, moduleName: 'cobrancas' },
-  { name: 'Calendário', href: '/calendario', icon: CalendarDays },
-  { name: 'Cronograma Mensal', href: '/cronograma', icon: Calendar, moduleName: 'clientes' },
-  { name: 'Demandas', href: '/demandas', icon: ClipboardList, moduleName: 'demandas' },
-  { name: 'Produção', href: '/producao', icon: Film, moduleName: 'producoes' },
-  { name: 'Publicações', href: '/publicacoes', icon: Send },
-  { name: 'Stories Automáticos', href: '/stories-automaticos', icon: Instagram, moduleName: 'stories_automaticos' },
-  { name: 'Tráfego Pago', href: '/trafego', icon: Target, moduleName: 'campanhas' },
-  { name: 'Relatórios', href: '/relatorios', icon: FileText, moduleName: 'relatorios' },
-  { name: 'Colaboradores', href: '/colaboradores', icon: UserCircle, moduleName: 'usuarios' },
-  { name: 'Alertas', href: '/alertas', icon: AlertTriangle, moduleName: 'alertas' },
-  { name: 'Configurações', href: '/configuracoes', icon: Settings, moduleName: 'configuracoes' },
-]
+import { NAV_GROUPS, isActivePath } from './nav-items'
 
 interface SidebarProps {
-  mobileOpen: boolean
-  setMobileOpen: (open: boolean) => void
   collapsed: boolean
   setCollapsed: (collapsed: boolean) => void
 }
 
-function SidebarMenuItemContent({ item }: { item: MenuItem }) {
-  const { isBlocked } = useModuleAccess(item.moduleName || '')
-
-  return isBlocked ? <Lock className="h-4 w-4 text-red-500" /> : null
+function BlockedIcon({ moduleName }: { moduleName: string }) {
+  const { isBlocked } = useModuleAccess(moduleName)
+  return isBlocked ? <Lock className="h-4 w-4 text-destructive" /> : null
 }
 
-export function Sidebar({ mobileOpen, setMobileOpen, collapsed, setCollapsed }: SidebarProps) {
+// Menu lateral do computador. No celular a navegação fica em mobile-nav.tsx
+export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
   const pathname = usePathname()
 
-  const SidebarContent = () => (
-    <div className="flex h-full flex-col">
-      {/* Logo */}
-      <div className={cn(
-        'flex items-center justify-center border-b border-sidebar-border',
-        collapsed ? 'h-16 px-2' : 'h-24 px-3'
-      )}>
-        {!collapsed && (
-          <Link href="/" className="flex items-center" onClick={() => setMobileOpen(false)}>
-            <Image 
-              src="https://impulsionaimarketing.com.br/wp-content/uploads/2026/02/Impulsionai-4-1.png" 
-              alt="Impulsionaí" 
-              width={150}
-              height={60}
-              className="h-auto w-32"
-            />
-          </Link>
+  return (
+    <aside
+      className={cn(
+        'fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 lg:flex print:hidden',
+        collapsed ? 'w-16' : 'w-64',
+      )}
+    >
+      <Link
+        href="/"
+        className={cn(
+          'flex h-16 shrink-0 items-center gap-2.5 border-b border-sidebar-border',
+          collapsed ? 'justify-center px-2' : 'px-5',
         )}
-        {collapsed && (
-          <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="https://s3.impulsionaimarketing.com.br/upload-dashboardimpulsionai/logo/impulsionai-foguete.png"
-              alt="Impulsionaí"
-              width={40}
-              height={40}
-              className="h-10 w-10 rounded-lg"
-            />
-          </Link>
-        )}
-      </div>
+      >
+        <Image src="/brand/foguete-vermelho.svg" alt={collapsed ? 'Impulsionaí' : ''} width={32} height={32} priority className="h-8 w-8" />
+        {!collapsed && <span className="font-display text-xl font-bold tracking-tight">Impulsionaí</span>}
+      </Link>
 
-      {/* Navigation */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {menuItems.map((item) => {
-          const isActive = pathname === item.href || 
-            (item.href !== '/' && pathname.startsWith(item.href))
-          
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-sidebar-accent text-sidebar-primary'
-                  : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground',
-                collapsed && 'justify-center px-2'
-              )}
-              title={collapsed ? item.name : undefined}
-            >
-              <item.icon className={cn('h-5 w-5 shrink-0', isActive && 'text-primary')} />
-              {!collapsed && (
-                <>
-                  <span className="flex-1">{item.name}</span>
-                  {item.moduleName && <SidebarMenuItemContent item={item} />}
-                </>
-              )}
-            </Link>
-          )
-        })}
+      <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-3 py-3">
+        {NAV_GROUPS.map((group, index) => (
+          <div key={group.title} className={cn(index > 0 && (collapsed ? 'mt-2 border-t border-sidebar-border pt-2' : 'mt-4'))}>
+            {!collapsed && <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.title}</p>}
+            {group.items.map((item) => {
+              const isActive = isActivePath(pathname, item.href)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive ? 'page' : undefined}
+                  title={collapsed ? item.name : undefined}
+                  className={cn(
+                    'flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                    isActive
+                      ? 'bg-sidebar-accent text-sidebar-foreground'
+                      : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground',
+                    collapsed && 'justify-center px-2',
+                  )}
+                >
+                  <item.icon className={cn('h-5 w-5 shrink-0', isActive && 'text-brand')} />
+                  {!collapsed && (
+                    <>
+                      <span className="flex-1">{item.name}</span>
+                      {item.moduleName && <BlockedIcon moduleName={item.moduleName} />}
+                    </>
+                  )}
+                </Link>
+              )
+            })}
+          </div>
+        ))}
       </nav>
 
-      {/* Collapse button */}
-      <div className="border-t border-sidebar-border p-3 hidden lg:block">
+      <div className="border-t border-sidebar-border p-3">
         <button
+          type="button"
           onClick={() => setCollapsed(!collapsed)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
+          aria-label={collapsed ? 'Expandir menu' : undefined}
+          className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
         >
           {collapsed ? (
             <ChevronRight className="h-4 w-4" />
@@ -155,27 +91,6 @@ export function Sidebar({ mobileOpen, setMobileOpen, collapsed, setCollapsed }: 
           )}
         </button>
       </div>
-    </div>
-  )
-
-  return (
-    <>
-      {/* Desktop Sidebar */}
-      <aside
-        className={cn(
-          'fixed left-0 top-0 z-40 h-screen bg-sidebar border-r border-sidebar-border transition-all duration-300 hidden lg:block',
-          collapsed ? 'w-16' : 'w-64'
-        )}
-      >
-        <SidebarContent />
-      </aside>
-
-      {/* Mobile Sidebar */}
-      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-64 p-0">
-          <SidebarContent />
-        </SheetContent>
-      </Sheet>
-    </>
+    </aside>
   )
 }

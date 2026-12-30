@@ -26,26 +26,26 @@ export function LeadsChart() {
         <div className="h-64 sm:h-80">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={leadsPerDay}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
               <XAxis 
                 dataKey="date" 
-                stroke="hsl(var(--muted-foreground))" 
+                stroke="var(--muted-foreground)" 
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
               />
               <YAxis 
-                stroke="hsl(var(--muted-foreground))" 
+                stroke="var(--muted-foreground)" 
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
               />
               <Tooltip 
                 contentStyle={{ 
-                  backgroundColor: 'hsl(var(--popover))', 
-                  border: '1px solid hsl(var(--border))',
+                  backgroundColor: 'var(--popover)', 
+                  border: '1px solid var(--border)',
                   borderRadius: '8px',
-                  color: 'hsl(var(--popover-foreground))'
+                  color: 'var(--popover-foreground)'
                 }}
               />
               <Legend />
@@ -53,18 +53,18 @@ export function LeadsChart() {
                 type="monotone" 
                 dataKey="leads" 
                 name="Leads"
-                stroke="hsl(var(--primary))" 
+                stroke="var(--primary)" 
                 strokeWidth={2}
-                dot={{ fill: 'hsl(var(--primary))', strokeWidth: 2 }}
+                dot={{ fill: 'var(--primary)', strokeWidth: 2 }}
                 activeDot={{ r: 6 }}
               />
               <Line 
                 type="monotone" 
                 dataKey="messages" 
                 name="Mensagens"
-                stroke="hsl(var(--chart-2))" 
+                stroke="var(--chart-2)" 
                 strokeWidth={2}
-                dot={{ fill: 'hsl(var(--chart-2))', strokeWidth: 2 }}
+                dot={{ fill: 'var(--chart-2)', strokeWidth: 2 }}
                 activeDot={{ r: 6 }}
               />
             </LineChart>
@@ -86,22 +86,22 @@ export function InvestmentChart() {
         <div className="h-64 sm:h-80">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={investmentResults}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
               <XAxis 
                 dataKey="client" 
-                stroke="hsl(var(--muted-foreground))" 
+                stroke="var(--muted-foreground)" 
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
               />
               <YAxis 
-                stroke="hsl(var(--muted-foreground))" 
+                stroke="var(--muted-foreground)" 
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
               />
               <YAxis 
-                stroke="hsl(var(--muted-foreground))" 
+                stroke="var(--muted-foreground)" 
                 fontSize={12}
                 tickLine={false}
                 axisLine={false}
@@ -109,10 +109,10 @@ export function InvestmentChart() {
               />
               <Tooltip 
                 contentStyle={{ 
-                  backgroundColor: 'hsl(var(--popover))', 
-                  border: '1px solid hsl(var(--border))',
+                  backgroundColor: 'var(--popover)', 
+                  border: '1px solid var(--border)',
                   borderRadius: '8px',
-                  color: 'hsl(var(--popover-foreground))'
+                  color: 'var(--popover-foreground)'
                 }}
                 formatter={(value: number) => [`R$ ${value.toLocaleString('pt-BR')}`, '']}
               />
@@ -120,13 +120,13 @@ export function InvestmentChart() {
               <Bar 
                 dataKey="investment" 
                 name="Investimento"
-                fill="hsl(var(--chart-2))" 
+                fill="var(--chart-2)" 
                 radius={[4, 4, 0, 0]}
               />
               <Bar 
                 dataKey="results" 
                 name="Resultados"
-                fill="hsl(var(--primary))" 
+                fill="var(--primary)" 
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>

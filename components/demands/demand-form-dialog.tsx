@@ -32,6 +32,9 @@ interface DemandFormDialogProps {
   demand?: Demand | null
   onSuccess?: () => void
   trigger?: React.ReactNode
+  // Modo controlado (sem botão próprio), usado pelo botão criar da barra
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 // Helper to format ISO/date string to datetime-local input value
@@ -56,8 +59,11 @@ function toDatetimeLocal(value: string | null | undefined): string {
   return ''
 }
 
-export function DemandFormDialog({ demand, onSuccess, trigger }: DemandFormDialogProps) {
-  const [open, setOpen] = useState(false)
+export function DemandFormDialog({ demand, onSuccess, trigger, open: openProp, onOpenChange }: DemandFormDialogProps) {
+  const [openState, setOpenState] = useState(false)
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : openState
+  const setOpen = (v: boolean) => (controlled ? onOpenChange?.(v) : setOpenState(v))
   const [isPending, startTransition] = useTransition()
   const [clients, setClients] = useState<Client[]>([])
   const [users, setUsers] = useState<User[]>([])
@@ -152,14 +158,16 @@ export function DemandFormDialog({ demand, onSuccess, trigger }: DemandFormDialo
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button className="gap-2">
-            <Plus className="h-4 w-4" />
-            Nova Demanda
-          </Button>
-        )}
-      </DialogTrigger>
+      {!controlled && (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button className="gap-2">
+              <Plus className="h-4 w-4" />
+              Nova Demanda
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="w-[95vw] sm:max-w-[500px] bg-card border-border p-4 sm:p-6">
         <form onSubmit={handleSubmit}>
           <DialogHeader>

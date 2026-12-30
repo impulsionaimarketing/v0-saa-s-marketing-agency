@@ -290,7 +290,7 @@ export function ProductionFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {!isEditMode && (
+      {!isEditMode && controlledOpen === undefined && (
         <DialogTrigger asChild>
           {trigger || (
             <Button className="gap-2">
