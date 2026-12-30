@@ -252,7 +252,7 @@ export default function RelatoriosPage() {
                     {allSelected ? 'Desmarcar todos' : filtered.length === 1 ? 'Selecionar o relatório' : `Selecionar todos os ${filtered.length} relatórios`}
                   </button>
                 )}
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {filtered.map((r) => (
                     <div
                       key={r.id}
@@ -272,8 +272,8 @@ export default function RelatoriosPage() {
                           <FileText className="h-5 w-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">{r.client_name || 'Cliente'}</p>
-                          <p className="truncate text-xs text-muted-foreground">
+                          <p className="break-words text-sm font-medium">{r.client_name || 'Cliente'}</p>
+                          <p className="text-xs text-muted-foreground">
                             {fmtBR(r.period_start)} a {fmtBR(r.period_end)}
                             {r.status === 'rascunho' && !r.whatsapp_group_name && ' · sem grupo de WhatsApp'}
                           </p>

@@ -170,11 +170,11 @@ export function PublicationsContent() {
                     : <div className="flex h-full items-center justify-center text-muted-foreground"><Icon className="h-6 w-6" /></div>}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
                       style={{ background: STATUS_COLOR[p.status] }}>{STATUS_LABEL[p.status]}</span>
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" />{FORMATS[p.format]}</span>
-                    {p.platform === 'tiktok' && <span className="rounded-full bg-black px-2 py-0.5 text-[11px] font-medium text-white">TikTok{p.options?.tiktok?.mode === 'direto' ? '' : ' · rascunho'}</span>}
+                    {p.platform === 'tiktok' && <span className="whitespace-nowrap rounded-full bg-black px-2 py-0.5 text-[11px] font-medium text-white">TikTok{p.options?.tiktok?.mode === 'direto' ? '' : ' · rascunho'}</span>}
                   </div>
                   <p className="truncate font-medium">{p.title}</p>
                   <p className="truncate text-xs text-muted-foreground">
@@ -182,11 +182,11 @@ export function PublicationsContent() {
                   </p>
                   <p className="line-clamp-2 text-xs text-muted-foreground">{p.caption || 'Sem legenda'}</p>
                   {p.status === 'falhou' && p.error_message && <p className="line-clamp-2 text-xs text-destructive">{p.error_message}</p>}
-                  <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
                     <span className="text-xs">
                       {p.scheduled_at ? format(new Date(p.scheduled_at), "dd/MM 'às' HH:mm", { locale: ptBR }) : 'Sem data'}
                     </span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       {p.post_url && (
                         <a href={p.post_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
                           aria-label="Abrir post" className="text-muted-foreground hover:text-foreground"><ExternalLink className="h-4 w-4" /></a>
