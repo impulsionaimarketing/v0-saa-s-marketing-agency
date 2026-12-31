@@ -25,7 +25,7 @@ function BlockedIcon({ moduleName }: { moduleName: string }) {
 
 function Tab({ item, active }: { item: NavItem; active: boolean }) {
   return (
-    <Link href={item.href} aria-current={active ? 'page' : undefined} className={cn(tabClass, active && 'font-semibold text-foreground')}>
+    <Link href={item.href} onClick={item.onOpen} aria-current={active ? 'page' : undefined} className={cn(tabClass, active && 'font-semibold text-foreground')}>
       <item.icon className={cn('h-5.5 w-5.5', active && 'text-brand')} />
       <span className="max-w-full truncate">{item.short || item.name}</span>
     </Link>
@@ -127,7 +127,10 @@ export function MobileNav() {
                         key={item.href}
                         href={item.href}
                         aria-current={active ? 'page' : undefined}
-                        onClick={() => setMenuOpen(false)}
+                        onClick={() => {
+                          item.onOpen?.()
+                          setMenuOpen(false)
+                        }}
                         className={cn(tileClass, active && 'ring-2 ring-brand')}
                       >
                         <item.icon className={cn('h-5 w-5', active && 'text-brand')} />

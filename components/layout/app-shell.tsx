@@ -3,11 +3,13 @@
 import { NotificationBanner } from '@/components/notifications/notification-banner'
 import React from "react"
 
-import { useState, createContext, useContext } from 'react'
+import { useCallback, useState, createContext, useContext } from 'react'
 import { Sidebar } from './sidebar'
 import { Topbar } from './topbar'
 import { MobileNav } from './mobile-nav'
 import { AgentChat } from '@/components/ai-agent/agent-chat'
+import { PomodoroButton } from '@/components/pomodoro/pomodoro-button'
+import { PomodoroScreen } from '@/components/pomodoro/pomodoro-screen'
 import type { UserRole } from '@/lib/mock-data'
 import { cn } from '@/lib/utils'
 
@@ -36,6 +38,9 @@ interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const [currentRole, setCurrentRole] = useState<UserRole>('Admin')
   const [agentOpen, setAgentOpen] = useState(false)
+  const [pomodoroOpen, setPomodoroOpen] = useState(false)
+  const openPomodoro = () => setPomodoroOpen(true)
+  const closePomodoro = useCallback(() => setPomodoroOpen(false), [])
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   return (
@@ -53,6 +58,7 @@ export function AppShell({ children }: AppShellProps) {
             currentRole={currentRole}
             onRoleChange={setCurrentRole}
             onAgentClick={() => setAgentOpen((v) => !v)}
+            onPomodoroClick={openPomodoro}
           />
           <main className="p-3 pb-[calc(var(--bottom-nav)+1rem)] sm:p-4 sm:pb-[calc(var(--bottom-nav)+1.5rem)] md:p-6 md:pb-[calc(var(--bottom-nav)+1.5rem)]">
             <NotificationBanner />
@@ -60,7 +66,9 @@ export function AppShell({ children }: AppShellProps) {
           </main>
         </div>
         <MobileNav />
+        <PomodoroButton placement="floating" onOpen={openPomodoro} />
         <AgentChat isOpen={agentOpen} setIsOpen={setAgentOpen} />
+        <PomodoroScreen open={pomodoroOpen} onClose={closePomodoro} />
       </div>
     </AppContext.Provider>
   )

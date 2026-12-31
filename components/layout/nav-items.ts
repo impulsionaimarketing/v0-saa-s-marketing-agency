@@ -13,10 +13,12 @@ import {
   Send,
   Settings,
   Target,
+  Timer,
   UserCircle,
   Users,
   type LucideIcon,
 } from 'lucide-react'
+import { enterFullscreen } from '@/lib/pomodoro'
 
 export interface NavItem {
   name: string
@@ -25,6 +27,8 @@ export interface NavItem {
   href: string
   icon: LucideIcon
   moduleName?: string
+  /** Roda no clique, antes de abrir a aba */
+  onOpen?: () => void
 }
 
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -34,6 +38,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { name: 'Dashboard', href: '/', icon: LayoutDashboard, moduleName: 'dashboard' },
       { name: 'Demandas', href: '/demandas', icon: ClipboardList, moduleName: 'demandas' },
       { name: 'Calendário', href: '/calendario', icon: CalendarDays, moduleName: 'demandas' },
+      { name: 'Pomodoro', href: '/pomodoro', icon: Timer, onOpen: enterFullscreen },
       { name: 'Alertas', href: '/alertas', icon: AlertTriangle, moduleName: 'alertas' },
     ],
   },

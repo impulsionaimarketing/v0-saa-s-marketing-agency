@@ -50,6 +50,7 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={item.onOpen}
                   aria-current={isActive ? 'page' : undefined}
                   title={collapsed ? item.name : undefined}
                   className={cn(
