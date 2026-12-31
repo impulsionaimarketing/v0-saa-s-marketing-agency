@@ -46,7 +46,7 @@ export function NotificationBanner() {
         ) : (
           <>
             <p className="font-medium">Ative as notificações</p>
-            <p className="mt-0.5 text-muted-foreground">Receba no aparelho: novas tarefas, prazos chegando e respostas dos clientes.</p>
+            <p className="mt-0.5 text-muted-foreground">Receba no aparelho: novas tarefas, o resumo do dia às 7h, o aviso na hora marcada e as respostas dos clientes.</p>
             {error && <p className="mt-1 text-destructive">{error}</p>}
             <Button size="sm" className="mt-2" onClick={enable} disabled={busy}>
               {busy ? 'Ativando…' : 'Ativar notificações'}

@@ -17,6 +17,8 @@ export interface NotifyInput {
   body?: string
   url?: string
   tag?: string
+  /** Rotina que se repete: sem conseguir gravar o aviso (e a trava de repetição), não manda push */
+  once?: boolean
 }
 
 // Avisa um usuário: guarda no sino e manda push. Nunca lança erro (aviso não pode quebrar a ação principal).
@@ -32,13 +34,15 @@ export async function notifyUser(userId: string | null | undefined, input: Notif
       url: input.url || null,
       tag: input.tag || null,
     })
-    // 23505 = aviso de prazo já registrado hoje: não repete nem o push
+    // 23505 = aviso de prazo já registrado: não repete nem o push
     if (error) {
       if (error.code === '23505') return
       console.error('[notifications] Erro ao gravar:', error.message)
+      if (input.once) return
     }
   } catch (e) {
     console.error('[notifications] Erro ao gravar:', e)
+    if (input.once) return
   }
   await sendPushToUser(userId, {
     title: input.title,

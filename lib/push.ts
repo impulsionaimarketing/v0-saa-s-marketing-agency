@@ -66,6 +66,7 @@ export async function sendPushToUserDetailed(userId: string, payload: PushPayloa
           await sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
             JSON.stringify(payload),
+            { timeout: 10_000 },
           )
           result.sent++
         } catch (e: any) {

@@ -8,7 +8,8 @@ import { usePush } from './use-push'
 
 const WHAT_YOU_GET = [
   'Nova tarefa atribuída a você',
-  'Prazo chegando (hoje ou amanhã) e tarefas atrasadas',
+  'Resumo às 7h com as tarefas do dia e as atrasadas',
+  'Aviso na hora marcada de cada tarefa',
   'Cliente aprovou ou pediu ajustes em um conteúdo',
 ]
 
